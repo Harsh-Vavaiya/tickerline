@@ -5,3 +5,4 @@ build/
 # Store screenshots: uploaded to the Chrome Web Store, not published here.
 # They show personal details and come from real calls.
 store/[0-9]-*.png
+store/promo-*.mp4
