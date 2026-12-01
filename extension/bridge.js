@@ -20,6 +20,29 @@
     return new Blob([bytes], { type: mime });
   }
 
+  let lastLogoUrl = null;
+  let lastLogoBlob = null;
+  let lastLogoKey = 0;
+
+  function logoFor(logo) {
+    if (typeof logo !== 'string' || !logo.startsWith('data:')) {
+      lastLogoUrl = null;
+      lastLogoBlob = null;
+      return { logoBlob: null, logoKey: 0 };
+    }
+    if (logo === lastLogoUrl) {
+      return { logoBlob: lastLogoBlob, logoKey: lastLogoKey };
+    }
+    let blob = null;
+    try {
+      blob = dataUrlToBlob(logo);
+    } catch (e) {}
+    lastLogoUrl = logo;
+    lastLogoBlob = blob;
+    lastLogoKey = blob ? lastLogoKey + 1 : 0;
+    return { logoBlob: blob, logoKey: lastLogoKey };
+  }
+
   async function send() {
     let saved;
     try {
@@ -28,13 +51,8 @@
       return; // extension reloaded while the tab stayed open
     }
     const { logo, ...cfg } = saved || {};
-    let logoBlob = null;
-    if (typeof logo === 'string' && logo.startsWith('data:')) {
-      try {
-        logoBlob = dataUrlToBlob(logo);
-      } catch (e) {}
-    }
-    window.postMessage({ __meetStrip: 'cfg', cfg, logoBlob }, location.origin);
+    const { logoBlob, logoKey } = logoFor(logo);
+    window.postMessage({ __meetStrip: 'cfg', cfg, logoBlob, logoKey }, location.origin);
   }
 
   window.addEventListener('message', (e) => {

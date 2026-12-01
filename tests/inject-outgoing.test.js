@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import '../extension/strip.js';
 
 const wrappedTracks = [];
+const transformers = [];
 
 class FakeTrack {
   constructor({ kind = 'video', label = 'camera', displaySurface, readyState = 'live' } = {}) {
@@ -53,7 +54,11 @@ beforeAll(async () => {
       return {};
     }
   };
-  globalThis.TransformStream = class {};
+  globalThis.TransformStream = class {
+    constructor(spec) {
+      transformers.push(spec);
+    }
+  };
   globalThis.MediaDevices = class {
     getUserMedia() {}
   };
@@ -135,5 +140,30 @@ describe('outgoing peer-connection hooks', () => {
   it('does not wrap when addTransceiver is called with a kind string', () => {
     const pc = new RTCPeerConnection();
     expect(pc.addTransceiver('video').trackOrKind).toBe('video');
+  });
+
+  it('passes frames straight through without copying when enabled with no visible bars', async () => {
+    transformers.length = 0;
+    const pc = new RTCPeerConnection();
+    pc.addTrack(new FakeTrack({ kind: 'video' }));
+    const spec = transformers[0];
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          __meetStrip: 'cfg',
+          cfg: { enabled: true, top: { enabled: false }, bottom: { enabled: false } },
+          logoBlob: null,
+        },
+        origin: location.origin,
+      })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const enqueued = [];
+    const fakeFrame = { displayWidth: 640, displayHeight: 360, timestamp: 1000, close() {} };
+    spec.transform(fakeFrame, { enqueue: (f) => enqueued.push(f) });
+    expect(enqueued).toEqual([fakeFrame]);
   });
 });

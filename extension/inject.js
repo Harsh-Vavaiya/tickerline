@@ -34,6 +34,10 @@
   // Start disabled until the saved config arrives from bridge.js.
   let cfg = Object.assign(R.normalize(R.DEFAULTS), { enabled: false });
   let logo = null;
+  let logoKey = 0;
+  let logoGen = 0;
+  let cfgVer = 0;
+  let logoVer = 0;
   let lastChangeAt = 0;
   let seenFirstCfg = false;
 
@@ -41,22 +45,41 @@
     if (e.origin !== location.origin || !e.data || e.data.__meetStrip !== 'cfg') return;
     const wasEnabled = cfg.enabled;
     cfg = R.normalize(e.data.cfg);
+    cfgVer += 1;
     // Flash the badge on real changes, but not on the first config of the page load.
     if (seenFirstCfg && cfg.enabled !== wasEnabled) lastChangeAt = Date.now();
     seenFirstCfg = true;
     const blob = e.data.logoBlob;
+    const nextKey = e.data.logoKey;
     if (blob instanceof Blob) {
+      if (nextKey && nextKey === logoKey && logo) return;
+      const gen = ++logoGen;
       try {
         const bmp = await createImageBitmap(blob);
+        if (gen !== logoGen) {
+          if (bmp && bmp.close) bmp.close();
+          return;
+        }
         if (logo && logo.close) logo.close();
         logo = bmp;
+        logoKey = nextKey || 0;
+        logoVer += 1;
       } catch (err) {
+        if (gen !== logoGen) return;
         console.warn(TAG, 'could not read logo', err);
+        if (logo && logo.close) logo.close();
         logo = null;
+        logoKey = 0;
+        logoVer += 1;
       }
     } else {
-      if (logo && logo.close) logo.close();
-      logo = null;
+      logoGen += 1;
+      if (logo) {
+        if (logo.close) logo.close();
+        logo = null;
+        logoVer += 1;
+      }
+      logoKey = 0;
     }
   });
   window.postMessage({ __meetStrip: 'ready' }, location.origin);
@@ -95,14 +118,35 @@
   function wrapTrack(src) {
     const processor = new MediaStreamTrackProcessor({ track: src });
     const gen = new MediaStreamTrackGenerator({ kind: 'video' });
+    const compositor = R.createCompositor ? R.createCompositor() : null;
 
     let canvas = null;
     let ctx = null;
+    let baseWallMs = 0;
+    let baseFrameUs = null;
     const stats = { frames: 0, ms: 0, since: performance.now() };
+
+    function frameClockMs(frame) {
+      const wall = Date.now();
+      const ts = frame.timestamp;
+      if (typeof ts !== 'number' || !Number.isFinite(ts)) return wall;
+      if (baseFrameUs === null) {
+        baseFrameUs = ts;
+        baseWallMs = wall;
+        return wall;
+      }
+      const deltaMs = (ts - baseFrameUs) / 1000;
+      if (deltaMs < 0 || Math.abs(wall - (baseWallMs + deltaMs)) > 2000) {
+        baseFrameUs = ts;
+        baseWallMs = wall;
+        return wall;
+      }
+      return baseWallMs + deltaMs;
+    }
 
     const transformer = new TransformStream({
       transform(frame, controller) {
-        if (!cfg.enabled) {
+        if (!cfg.enabled || (R.hasContent && !R.hasContent(cfg, logo))) {
           controller.enqueue(frame);
           return;
         }
@@ -115,7 +159,9 @@
             ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
           }
           ctx.drawImage(frame, 0, 0, w, h);
-          R.draw(ctx, w, h, cfg, logo, Date.now());
+          const nowMs = frameClockMs(frame);
+          if (compositor) compositor.draw(ctx, w, h, cfg, logo, nowMs);
+          else R.draw(ctx, w, h, cfg, logo, nowMs);
           const init = { timestamp: frame.timestamp };
           if (frame.duration != null) init.duration = frame.duration;
           const out = new VideoFrame(canvas, init);
@@ -127,9 +173,10 @@
           controller.enqueue(frame);
           return;
         }
+        const t1 = performance.now();
         stats.frames += 1;
-        stats.ms += performance.now() - t0;
-        const elapsed = performance.now() - stats.since;
+        stats.ms += t1 - t0;
+        const elapsed = t1 - stats.since;
         if (elapsed > 10000) {
           console.info(
             TAG,
@@ -137,7 +184,7 @@
           );
           stats.frames = 0;
           stats.ms = 0;
-          stats.since = performance.now();
+          stats.since = t1;
         }
       },
     });
@@ -221,15 +268,22 @@
   // frozen at the old tile's position. Entries are dropped as soon as their
   // video goes, so holding strong references does not pile up.
   const overlays = new Map();
+  const nonSelfCheckedAt = new WeakMap();
+  const styleCache = new WeakMap();
+  const paintKeys = new WeakMap();
+  const overlayCompositor = R.createCompositor ? R.createCompositor() : null;
 
   // Meet mirrors only the local preview, so a scaleX(-1) video is our own tile.
   // Remember it on the element, because un-mirroring removes what we matched on.
-  function isSelfView(v) {
+  function isSelfView(v, nowMs) {
     if (v.dataset[SELF_FLAG] === '1') return true;
+    const last = nonSelfCheckedAt.get(v);
+    if (last !== undefined && nowMs - last < 500 && v.readyState >= 2) return false;
     if (getComputedStyle(v).transform === MIRRORED) {
       v.dataset[SELF_FLAG] = '1';
       return true;
     }
+    nonSelfCheckedAt.set(v, nowMs);
     return false;
   }
 
@@ -274,6 +328,7 @@
       zIndex: '2147483646',
       left: '0px',
       top: '0px',
+      willChange: 'transform',
     });
     document.body.appendChild(el);
     overlays.set(video, el);
@@ -338,51 +393,79 @@
     ctx.restore();
   }
 
-  function paintOverlay(video, nowMs) {
-    const el = overlayFor(video);
-    const r = video.getBoundingClientRect();
-    const alpha = badgeAlpha(nowMs, cfg.enabled);
-    const wantStrip = !!cfg.enabled;
-    const onScreen =
-      (wantStrip || alpha > 0) &&
-      r.width > 40 &&
-      r.height > 40 &&
-      r.bottom > 0 &&
-      r.right > 0 &&
-      r.top < innerHeight &&
-      r.left < innerWidth &&
-      video.readyState >= 2;
-    if (!onScreen) {
-      el.style.display = 'none';
+  function setOverlayDisplayNone(el) {
+    const prev = styleCache.get(el);
+    if (prev && prev.display === 'none') return;
+    el.style.display = 'none';
+    if (prev) prev.display = 'none';
+    else styleCache.set(el, { display: 'none', width: '', height: '', transform: '' });
+  }
+
+  function applyOverlayStyle(el, w, h, left, top) {
+    const width = w + 'px';
+    const height = h + 'px';
+    const transform = `translate(${left}px, ${top}px)`;
+    const prev = styleCache.get(el);
+    if (!prev) {
+      Object.assign(el.style, { display: 'block', width, height, transform });
+      styleCache.set(el, { display: 'block', width, height, transform });
       return;
     }
-    // Meet's own panels and dialogs can sit over the tile. The overlay is
-    // pointer-events:none so it never hit-tests itself; if something outside
-    // the tile is on top, stay hidden rather than painting over it.
-    if (!isSameTile(video, document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) {
-      el.style.display = 'none';
+    if (prev.display !== 'block') { el.style.display = 'block'; prev.display = 'block'; }
+    if (prev.width !== width) { el.style.width = width; prev.width = width; }
+    if (prev.height !== height) { el.style.height = height; prev.height = height; }
+    if (prev.transform !== transform) { el.style.transform = transform; prev.transform = transform; }
+  }
+
+  function hasLogoBitmap() {
+    return !!(logo && logo.width && logo.height);
+  }
+
+  function isAnimatingOverlay(wantStrip, alpha) {
+    if (!wantStrip) return false;
+    if (alpha > 0) return true;
+    const topScroll = cfg.top.enabled && cfg.top.mode === 'scroll' && (cfg.top.items.length > 0 || hasLogoBitmap());
+    const botScroll = cfg.bottom.enabled && cfg.bottom.mode === 'scroll' && cfg.bottom.items.length > 0;
+    return topScroll || botScroll;
+  }
+
+  function paintOverlay(video, r, visible, wantStrip, alpha, nowMs) {
+    const el = overlayFor(video);
+    if (!visible) {
+      setOverlayDisplayNone(el);
       return;
     }
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.round(r.width);
     const h = Math.round(r.height);
-    if (el.width !== w * dpr || el.height !== h * dpr) {
+    const resized = el.width !== w * dpr || el.height !== h * dpr;
+    if (resized) {
       el.width = w * dpr;
       el.height = h * dpr;
     }
-    Object.assign(el.style, {
-      display: 'block',
-      width: w + 'px',
-      height: h + 'px',
-      transform: `translate(${Math.round(r.left)}px, ${Math.round(r.top)}px)`,
-    });
+    applyOverlayStyle(el, w, h, Math.round(r.left), Math.round(r.top));
+
+    const animating = isAnimatingOverlay(wantStrip, alpha);
+    let key = '';
+    if (!animating) {
+      const topIdx = wantStrip && R.rotateIndex ? R.rotateIndex(cfg.top, nowMs) : 0;
+      const botIdx = wantStrip && R.rotateIndex ? R.rotateIndex(cfg.bottom, nowMs) : 0;
+      key = `${w}|${h}|${dpr}|${cfgVer}|${logoVer}|${wantStrip ? 1 : 0}|${alpha}|${topIdx}|${botIdx}`;
+      if (!resized && paintKeys.get(el) === key) return;
+    } else {
+      paintKeys.delete(el);
+    }
 
     const ctx = el.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    if (wantStrip) R.draw(ctx, w, h, cfg, logo, nowMs);
+    if (wantStrip) {
+      if (overlayCompositor) overlayCompositor.draw(ctx, w, h, cfg, logo, nowMs);
+      else R.draw(ctx, w, h, cfg, logo, nowMs);
+    }
     if (alpha > 0) drawBadge(ctx, w, h, wantStrip, alpha);
+    if (key) paintKeys.set(el, key);
   }
 
   function dropOverlay(video) {
@@ -395,17 +478,39 @@
     requestAnimationFrame(tick);
     if (!document.body) return;
     const nowMs = Date.now();
+    const alpha = badgeAlpha(nowMs, cfg.enabled);
+    const wantStrip = !!cfg.enabled;
     const live = new Set();
+    const entries = [];
+
+    // Read all DOM layout / hit-test state before writing styles or drawing.
     for (const v of document.querySelectorAll('video')) {
-      if (!isSelfView(v)) continue;
+      if (!isSelfView(v, nowMs)) continue;
       live.add(v);
+      const r = v.getBoundingClientRect();
+      const onScreen =
+        (wantStrip || alpha > 0) &&
+        r.width > 40 &&
+        r.height > 40 &&
+        r.bottom > 0 &&
+        r.right > 0 &&
+        r.top < innerHeight &&
+        r.left < innerWidth &&
+        v.readyState >= 2;
+      const visible =
+        onScreen &&
+        isSameTile(v, document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      entries.push({ v, r, visible });
+    }
+
+    for (const { v, r, visible } of entries) {
       if (cfg.unmirror) {
         if (v.style.transform !== 'scaleX(1)') v.style.setProperty('transform', 'scaleX(1)', 'important');
       } else if (v.style.transform) {
         v.style.removeProperty('transform');
       }
       try {
-        paintOverlay(v, nowMs);
+        paintOverlay(v, r, visible, wantStrip, alpha, nowMs);
       } catch (err) {
         console.warn(TAG, 'self-view overlay failed', err);
       }

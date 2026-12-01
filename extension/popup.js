@@ -39,6 +39,11 @@
   let logoBmp = null;
   let saveTimer = null;
   let statusTimer = null;
+  let dirtySave = false;
+  let previewVer = 0;
+  let lastPreviewKey = '';
+  let sceneCanvas = null;
+  const compositor = R.createCompositor ? R.createCompositor() : null;
 
   function status(msg, isError) {
     el.cfgStatus.textContent = msg || '';
@@ -150,9 +155,22 @@
     }
   }
 
-  function save() {
+  function flushSave() {
+    if (!dirtySave || !state) return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => chrome.storage.local.set({ [KEY]: state }), 200);
+    saveTimer = null;
+    dirtySave = false;
+    chrome.storage.local.set({ [KEY]: state });
+  }
+
+  function save(immediate) {
+    dirtySave = true;
+    clearTimeout(saveTimer);
+    if (immediate) {
+      flushSave();
+      return;
+    }
+    saveTimer = setTimeout(flushSave, 80);
   }
 
   async function applyCfg(raw, logo) {
@@ -160,6 +178,7 @@
     state.logo = typeof logo === 'string' && logo.startsWith('data:') ? logo : null;
     fillForm();
     await loadLogoBitmap();
+    previewVer += 1;
   }
 
   function showLogo() {
@@ -188,11 +207,14 @@
     if (!bmp) {
       // SVGs need an <img> to rasterise
       const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      bmp = img;
-      URL.revokeObjectURL(url);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        bmp = img;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     }
     const maxH = 160;
     const maxW = 640;
@@ -205,31 +227,62 @@
     state.logo = c.toDataURL('image/png');
     showLogo();
     await loadLogoBitmap();
-    save();
+    previewVer += 1;
+    save(true);
   }
 
   // Placeholder "camera" so the preview shows layout without asking for camera access.
   function drawScene(ctx, w, h) {
-    ctx.fillStyle = '#2b3036';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#353b42';
-    ctx.fillRect(w * 0.62, h * 0.12, w * 0.22, h * 0.42); // a picture frame on the wall
-    ctx.fillStyle = '#8a9097';
-    ctx.beginPath();
-    ctx.arc(w / 2, h * 0.42, h * 0.13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(w / 2, h * 0.95, w * 0.2, h * 0.34, 0, Math.PI, 0);
-    ctx.fill();
+    if (!sceneCanvas || sceneCanvas.width !== w || sceneCanvas.height !== h) {
+      sceneCanvas = document.createElement('canvas');
+      sceneCanvas.width = w;
+      sceneCanvas.height = h;
+      const sctx = sceneCanvas.getContext('2d', { alpha: false });
+      sctx.fillStyle = '#2b3036';
+      sctx.fillRect(0, 0, w, h);
+      sctx.fillStyle = '#353b42';
+      sctx.fillRect(w * 0.62, h * 0.12, w * 0.22, h * 0.42); // a picture frame on the wall
+      sctx.fillStyle = '#8a9097';
+      sctx.beginPath();
+      sctx.arc(w / 2, h * 0.42, h * 0.13, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.beginPath();
+      sctx.ellipse(w / 2, h * 0.95, w * 0.2, h * 0.34, 0, Math.PI, 0);
+      sctx.fill();
+    }
+    ctx.drawImage(sceneCanvas, 0, 0);
   }
 
+  function isScrollingPreview() {
+    if (!state || !state.enabled) return false;
+    const hasLogo = !!(logoBmp && logoBmp.width && logoBmp.height);
+    const topScroll = state.top.enabled && state.top.mode === 'scroll' && (state.top.items.length > 0 || hasLogo);
+    const botScroll = state.bottom.enabled && state.bottom.mode === 'scroll' && state.bottom.items.length > 0;
+    return topScroll || botScroll;
+  }
+
+  const previewCtx = el.preview.getContext('2d', { alpha: false });
   function loop() {
-    const ctx = el.preview.getContext('2d');
+    requestAnimationFrame(loop);
+    const nowMs = Date.now();
+    const guides = el.guides.checked;
+    if (state && !isScrollingPreview()) {
+      const topIdx = state.enabled && R.rotateIndex ? R.rotateIndex(state.top, nowMs) : 0;
+      const botIdx = state.enabled && R.rotateIndex ? R.rotateIndex(state.bottom, nowMs) : 0;
+      const key = `${previewVer}|${guides ? 1 : 0}|${topIdx}|${botIdx}`;
+      if (key === lastPreviewKey) return;
+      lastPreviewKey = key;
+    } else {
+      lastPreviewKey = '';
+    }
     const w = el.preview.width;
     const h = el.preview.height;
-    drawScene(ctx, w, h);
-    if (state) R.draw(ctx, w, h, state, logoBmp, Date.now(), { guides: el.guides.checked });
-    requestAnimationFrame(loop);
+    drawScene(previewCtx, w, h);
+    if (state) {
+      const opts = { guides };
+      if (compositor) compositor.draw(previewCtx, w, h, state, logoBmp, nowMs, opts);
+      else R.draw(previewCtx, w, h, state, logoBmp, nowMs, opts);
+    }
   }
 
   function wireTemplates() {
@@ -276,15 +329,17 @@
     await loadLogoBitmap();
     if (!saved) chrome.storage.local.set({ [KEY]: state });
 
-    const onChange = () => {
+    const onChange = (e) => {
       readForm();
-      save();
+      previewVer += 1;
+      save(e && e.type === 'change');
     };
     const simple = ['enabled', 'color', 'textColor', 'accent', 'opacity', 'unmirror'];
     for (const k of simple) {
       el[k].addEventListener('input', onChange);
       el[k].addEventListener('change', onChange);
     }
+    el.guides.addEventListener('change', () => { previewVer += 1; });
     const barControls = [
       'enabled', 'items', 'mode', 'rate', 'x', 'y', 'w', 'h',
       'shape', 'fill', 'font', 'weight', 'tracking', 'uppercase', 'shadow', 'divider',
@@ -306,8 +361,10 @@
       state.logo = null;
       showLogo();
       await loadLogoBitmap();
-      save();
+      previewVer += 1;
+      save(true);
     });
+    window.addEventListener('pagehide', flushSave);
     // Reflect toggles made with the keyboard shortcut while the popup is open.
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || !changes[KEY] || !changes[KEY].newValue) return;
@@ -316,6 +373,7 @@
         state.enabled = !!nv.enabled;
         el.enabled.checked = state.enabled;
         el.stateLabel.textContent = state.enabled ? 'On' : 'Off';
+        previewVer += 1;
       }
     });
     requestAnimationFrame(loop);

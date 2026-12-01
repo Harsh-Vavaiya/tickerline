@@ -184,15 +184,24 @@
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
 
+  function cacheSet(map, key, val, limit) {
+    if (map.size >= limit) map.delete(map.keys().next().value);
+    map.set(key, val);
+  }
+
   const measureCache = new Map();
   function measure(ctx, bar, text, px) {
     const key = `${bar.font}|${bar.weight}|${bar.tracking}|${px}|${text}`;
     const hit = measureCache.get(key);
-    if (hit !== undefined) return hit;
+    if (hit !== undefined) {
+      // refresh recency for LRU eviction
+      measureCache.delete(key);
+      measureCache.set(key, hit);
+      return hit;
+    }
     applyType(ctx, bar, px);
     const w = ctx.measureText(text).width;
-    if (measureCache.size > 300) measureCache.clear();
-    measureCache.set(key, w);
+    cacheSet(measureCache, key, w, 300);
     return w;
   }
 
@@ -200,7 +209,11 @@
   function fitFont(ctx, bar, text, maxW, startPx, minPx) {
     const key = `${bar.font}|${bar.weight}|${bar.tracking}|${Math.round(maxW)}|${startPx}|${text}`;
     const hit = fitCache.get(key);
-    if (hit) return hit;
+    if (hit) {
+      fitCache.delete(key);
+      fitCache.set(key, hit);
+      return hit;
+    }
     let px = startPx;
     let w = measure(ctx, bar, text, px);
     while (w > maxW && px > minPx) {
@@ -208,8 +221,7 @@
       w = measure(ctx, bar, text, px);
     }
     const res = { px: px, width: Math.min(w, maxW) };
-    if (fitCache.size > 300) fitCache.clear();
-    fitCache.set(key, res);
+    cacheSet(fitCache, key, res, 300);
     return res;
   }
 
@@ -431,6 +443,23 @@
     if (r.w - used > 1) drawMarquee(ctx, bar, c, { x: r.x + used, y: r.y, w: r.w - used, h: r.h }, nowMs);
   }
 
+  function barHasContent(bar, logo) {
+    if (!bar || !bar.enabled) return false;
+    const hasLogo = !!(logo && logo.width && logo.height);
+    return bar.items.length > 0 || hasLogo;
+  }
+
+  /** Whether a normalized config + logo will draw anything visible. */
+  function hasContent(cfg, logo) {
+    return !!(cfg && cfg.enabled && (barHasContent(cfg.top, logo) || barHasContent(cfg.bottom, logo)));
+  }
+
+  function rotateIndex(bar, nowMs) {
+    return bar.mode === 'rotate' && bar.items.length > 1
+      ? Math.floor(nowMs / (bar.seconds * 1000)) % bar.items.length
+      : 0;
+  }
+
   /**
    * Draw the strip onto a 2D context. The context may already hold a camera
    * frame (extension, lab) or be transparent (self-view overlay).
@@ -455,6 +484,184 @@
     if (opts && opts.guides) drawGuides(ctx, w, h);
   }
 
+  function canUseOffscreen() {
+    return (
+      typeof OffscreenCanvas === 'function' &&
+      typeof OffscreenCanvas.prototype.getContext === 'function'
+    );
+  }
+
+  function ensureSurface(slot, w, h) {
+    const cw = Math.max(1, Math.ceil(w));
+    const ch = Math.max(1, Math.ceil(h));
+    if (!slot.canvas || slot.canvas.width !== cw || slot.canvas.height !== ch) {
+      slot.canvas = new OffscreenCanvas(cw, ch);
+      slot.ctx = slot.canvas.getContext('2d');
+      slot.key = '';
+    }
+    return slot;
+  }
+
+  function barStyleKey(bar, c, w, h, logoKey, idx) {
+    return [
+      w, h,
+      c.color, c.textColor, c.accent, c.opacity,
+      bar.mode, bar.shape, bar.fill, bar.font, bar.weight,
+      bar.tracking, bar.uppercase ? 1 : 0, bar.shadow ? 1 : 0, bar.divider ? 1 : 0,
+      bar.xPct, bar.yPct, bar.widthPct, bar.heightPct,
+      idx, logoKey,
+      bar.items.join('\u0001'),
+    ].join('|');
+  }
+
+  /**
+   * Stateful offscreen-cached compositor for per-frame rendering loops
+   * (outgoing VideoFrame pipeline, self-view overlay, popup preview, lab).
+   * Pre-renders static/rotate bars and scrolling marquee text sprites so
+   * per-frame work reduces to a few GPU-to-GPU drawImage blits.
+   */
+  function createCompositor() {
+    const logoIds = new WeakMap();
+    let nextLogoId = 1;
+    const slots = {
+      top: { panel: {}, sprite: {} },
+      bottom: { panel: {}, sprite: {} },
+    };
+
+    function idForLogo(logo) {
+      if (!logo || !logo.width || !logo.height) return 0;
+      let id = logoIds.get(logo);
+      if (!id) {
+        id = nextLogoId++;
+        logoIds.set(logo, id);
+      }
+      return id;
+    }
+
+    function drawBarCached(ctx, slot, bar, c, w, h, nowMs, logo, edge) {
+      if (!barHasContent(bar, logo)) return;
+      const r = barRect(bar, w, h);
+      if (r.w < 1 || r.h < 1) return;
+
+      const ox = Math.floor(r.x);
+      const oy = Math.floor(r.y);
+      const sw = Math.max(1, Math.ceil(r.x + r.w) - ox);
+      const sh = Math.max(1, Math.ceil(r.y + r.h) - oy);
+      const lKey = idForLogo(logo);
+
+      if (bar.mode !== 'scroll') {
+        const idx = rotateIndex(bar, nowMs);
+        const key = barStyleKey(bar, c, w, h, lKey, idx);
+        const panel = ensureSurface(slot.panel, sw, sh);
+        if (panel.key !== key) {
+          panel.ctx.setTransform(1, 0, 0, 1, 0, 0);
+          panel.ctx.clearRect(0, 0, sw, sh);
+          panel.ctx.translate(-ox, -oy);
+          drawOneBar(panel.ctx, bar, c, w, h, nowMs, logo, edge);
+          panel.key = key;
+        }
+        ctx.drawImage(panel.canvas, ox, oy);
+        return;
+      }
+
+      // Scroll mode: cache panel + pinned logo separately from the scrolling text sprite.
+      const panelKey = barStyleKey(bar, c, w, h, lKey, 'scroll-panel');
+      const panel = ensureSurface(slot.panel, sw, sh);
+      const pad = Math.max(2, Math.round(r.h * 0.22));
+      const box = lKey ? logoSize(logo, r, pad) : null;
+      if (panel.key !== panelKey) {
+        panel.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        panel.ctx.clearRect(0, 0, sw, sh);
+        panel.ctx.translate(-ox, -oy);
+        drawPanel(panel.ctx, bar, c, r, edge);
+        if (box) {
+          panel.ctx.save();
+          panelPath(panel.ctx, bar, r);
+          panel.ctx.clip();
+          panel.ctx.drawImage(logo, r.x + pad, r.y + (r.h - box.h) / 2, box.w, box.h);
+          panel.ctx.restore();
+        }
+        panel.key = panelKey;
+      }
+      ctx.drawImage(panel.canvas, ox, oy);
+
+      if (!bar.items.length) return;
+      const used = box ? pad + box.w + pad : 0;
+      const mr = box ? { x: r.x + used, y: r.y, w: r.w - used, h: r.h } : r;
+      if (mr.w <= 1) return;
+
+      const px = Math.max(9, Math.round(mr.h * 0.44));
+      const text = label(bar, bar.items.join(SEP) + SEP);
+      const tw = measure(panel.ctx, bar, text, px);
+      if (tw < 1) return;
+
+      const edgeInset = bar.shape === 'pill' ? mr.h * 0.42 : mr.h * 0.14;
+      const clipBox = { x: mr.x + edgeInset, y: mr.y, w: mr.w - edgeInset * 2, h: mr.h };
+      if (clipBox.w < 1) return;
+
+      // Guard against huge GPU textures on extreme item lengths at 4K.
+      if (tw > 4096) {
+        drawMarquee(ctx, bar, c, mr, nowMs);
+        return;
+      }
+
+      const spriteKey = [
+        sh, px, (r.y - oy).toFixed(2), mr.h.toFixed(2), c.textColor,
+        bar.font, bar.weight, bar.tracking, bar.uppercase ? 1 : 0, bar.shadow ? 1 : 0,
+        text,
+      ].join('|');
+      const spriteW = Math.ceil(tw);
+      const sprite = ensureSurface(slot.sprite, spriteW, sh);
+      if (sprite.key !== spriteKey) {
+        sprite.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        sprite.ctx.clearRect(0, 0, spriteW, sh);
+        const cy = (r.y - oy) + mr.h / 2;
+        // Draw at -tw and 0 so shadowBlur/overhangs at the wrap seam stay continuous.
+        drawText(sprite.ctx, bar, c, text, -tw, cy, px);
+        drawText(sprite.ctx, bar, c, text, 0, cy, px);
+        drawText(sprite.ctx, bar, c, text, tw, cy, px);
+        sprite.key = spriteKey;
+      }
+
+      const offset = ((nowMs / 1000) * bar.speed) % tw;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(clipBox.x, clipBox.y, clipBox.w, clipBox.h);
+      ctx.clip();
+      let first = clipBox.x + clipBox.w - offset;
+      first -= Math.ceil((first - clipBox.x) / tw) * tw;
+      for (let x = first; x < clipBox.x + clipBox.w; x += tw) {
+        ctx.drawImage(sprite.canvas, 0, 0, tw, sh, x, oy, tw, sh);
+      }
+      ctx.restore();
+    }
+
+    return {
+      draw(ctx, w, h, cfg, logo, nowMs, opts) {
+        if (!canUseOffscreen()) {
+          draw(ctx, w, h, cfg, logo, nowMs, opts);
+          return;
+        }
+        const c = cfg;
+        if (!c || !c.enabled) {
+          if (opts && opts.guides) drawGuides(ctx, w, h);
+          return;
+        }
+        ctx.save();
+        drawBarCached(ctx, slots.top, c.top, c, w, h, nowMs, logo, 'bottom');
+        drawBarCached(ctx, slots.bottom, c.bottom, c, w, h, nowMs, null, 'top');
+        ctx.restore();
+        if (opts && opts.guides) drawGuides(ctx, w, h);
+      },
+      reset() {
+        slots.top.panel.key = '';
+        slots.top.sprite.key = '';
+        slots.bottom.panel.key = '';
+        slots.bottom.sprite.key = '';
+      },
+    };
+  }
+
   const api = {
     DEFAULTS: DEFAULTS,
     MODES: MODES,
@@ -462,7 +669,10 @@
     FILLS: FILLS,
     FAMILIES: FAMILIES,
     normalize: normalize,
+    hasContent: hasContent,
+    rotateIndex: rotateIndex,
     draw: draw,
+    createCompositor: createCompositor,
     drawGuides: drawGuides,
     barRect: barRect,
     SAFE_ASPECT: SAFE_ASPECT,

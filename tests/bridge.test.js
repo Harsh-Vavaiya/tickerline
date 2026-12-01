@@ -101,4 +101,19 @@ describe('bridge.js', () => {
     const call = postMessageSpy.mock.calls.find((c) => c[0] && c[0].__meetStrip === 'cfg');
     expect(call[0].cfg.enabled).toBe(false);
   });
+
+  it('reuses cached logoBlob and logoKey when only non-logo settings change', async () => {
+    const chrome = makeChromeMock({ [KEY]: { enabled: true, logo: TINY_PNG_DATA_URL } });
+    await loadBridge(chrome);
+    const first = postMessageSpy.mock.calls.find((c) => c[0] && c[0].__meetStrip === 'cfg')[0];
+    postMessageSpy.mockClear();
+
+    await chrome.storage.local.set({ [KEY]: { enabled: false, logo: TINY_PNG_DATA_URL } });
+    await flush();
+
+    const second = postMessageSpy.mock.calls.find((c) => c[0] && c[0].__meetStrip === 'cfg')[0];
+    expect(second.logoBlob).toBe(first.logoBlob);
+    expect(second.logoKey).toBe(first.logoKey);
+    expect(second.logoKey).toBeGreaterThan(0);
+  });
 });

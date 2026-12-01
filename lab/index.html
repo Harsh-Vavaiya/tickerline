@@ -118,19 +118,21 @@ yourcompany.com</textarea></label>
     const DEPTH_MODEL = 'onnx-community/depth-anything-v2-small';
 
     const S = window.MeetStrip;
+    const compositor = S.createCompositor ? S.createCompositor() : null;
     const $ = (id) => document.getElementById(id);
     const video = $('video');
     const out = $('out');
-    const outCtx = out.getContext('2d');
+    const outCtx = out.getContext('2d', { alpha: false });
 
     const mk = (w = 2, h = 2, opts) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', opts)]; };
-    const [work, workCtx] = mk();
-    const [small, smallCtx] = mk();
+    const [work, workCtx] = mk(2, 2, { alpha: false });
+    const [small, smallCtx] = mk(2, 2, { alpha: false });
     const [person, personCtx] = mk();
     const [tint, tintCtx] = mk();
     const [segMask, segMaskCtx] = mk();
     const [depthMask, depthMaskCtx] = mk();
-    const [depthIn, depthInCtx] = mk(2, 2, { willReadFrequently: true });
+    const [depthIn, depthInCtx] = mk(2, 2, { alpha: false, willReadFrequently: true });
+    let depthAlphas = null;
 
     const state = { mode: 'none', simulate: false, showMask: false, blur: 16, cut: 0.55, guides: false };
     let cfg = null;
@@ -320,9 +322,9 @@ yourcompany.com</textarea></label>
         for (let i = 0; i < src.length; i++) { const v = src[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
         const span = Math.max(1, mx - mn);
         const cut = state.cut;
-        const alphas = new Float32Array(src.length);
-        for (let i = 0; i < src.length; i++) alphas[i] = smooth(cut - 0.05, cut + 0.05, (src[i] - mn) / span);
-        writeMask(depthMask, depthMaskCtx, alphas, d.width, d.height);
+        if (!depthAlphas || depthAlphas.length !== src.length) depthAlphas = new Float32Array(src.length);
+        for (let i = 0; i < src.length; i++) depthAlphas[i] = smooth(cut - 0.05, cut + 0.05, (src[i] - mn) / span);
+        writeMask(depthMask, depthMaskCtx, depthAlphas, d.width, d.height);
         depthValid = true;
         tick(mm, performance.now() - t0);
       }).catch((e) => { console.error(e); status('Depth inference failed: ' + e.message, true); })
@@ -371,7 +373,8 @@ yourcompany.com</textarea></label>
       let input = video;
       if (simulate) {
         workCtx.drawImage(video, 0, 0, W, H);
-        S.draw(workCtx, W, H, cfg, logo, now);
+        if (compositor) compositor.draw(workCtx, W, H, cfg, logo, now);
+        else S.draw(workCtx, W, H, cfg, logo, now);
         input = work;
       }
 
@@ -382,7 +385,10 @@ yourcompany.com</textarea></label>
       if (mask) composite(input, mask, W, H);
       else outCtx.drawImage(input, 0, 0, W, H);
 
-      if (!simulate) S.draw(outCtx, W, H, cfg, logo, now);
+      if (!simulate) {
+        if (compositor) compositor.draw(outCtx, W, H, cfg, logo, now);
+        else S.draw(outCtx, W, H, cfg, logo, now);
+      }
       if (state.showMask && mask) drawMaskOverlay(mask, W, H);
       if (state.guides) S.drawGuides(outCtx, W, H);
     }

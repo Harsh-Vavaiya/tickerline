@@ -177,6 +177,21 @@ describe('self-view overlay', () => {
     expect(document.body.querySelector('canvas').style.transform).toBe('translate(900px, 300px)');
   });
 
+  it('skips redundant canvas repaints on consecutive static frames', async () => {
+    await sendCfg({ enabled: true, top: { mode: 'static', items: ['Acme'] }, bottom: { mode: 'static', items: ['Role'] } });
+    // Advance past the initial badge fade window so the overlay is completely steady.
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 10000);
+    ctx.calls.length = 0;
+    tick();
+    expect(painted('fillRect').length).toBeGreaterThan(0);
+
+    ctx.calls.length = 0;
+    tick();
+    expect(ctx.calls).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
   it('survives a draw failure without killing the loop', async () => {
     await sendCfg({ enabled: true });
     HTMLCanvasElement.prototype.getContext = () => {

@@ -355,4 +355,68 @@ describe('MeetStrip.draw', () => {
     expect(() => R.draw(ctx, 1, 1, cfg, null, 0)).not.toThrow();
     expect(() => R.draw(ctx, 4000, 3000, cfg, null, 123456)).not.toThrow();
   });
+
+  it('reports whether a config + logo has anything visible via hasContent', () => {
+    expect(R.hasContent(R.normalize({ enabled: false }), null)).toBe(false);
+    expect(R.hasContent(R.normalize({ top: { enabled: false }, bottom: { enabled: false } }), null)).toBe(false);
+    expect(R.hasContent(R.normalize({ top: { items: [] }, bottom: { items: [] } }), null)).toBe(false);
+    expect(R.hasContent(R.normalize({ top: { items: [] }, bottom: { items: [] } }), { width: 20, height: 20 })).toBe(true);
+    expect(R.hasContent(R.normalize({}), null)).toBe(true);
+  });
+
+  it('createCompositor caches static/rotate panels and scroll sprites via OffscreenCanvas', () => {
+    const origOffscreen = globalThis.OffscreenCanvas;
+    const created = [];
+    class FakeOffscreen {
+      constructor(w, h) {
+        this.width = w;
+        this.height = h;
+        this._ctx = Object.assign(makeCtx(), {
+          setTransform: () => {},
+          clearRect: () => {},
+          translate: () => {},
+        });
+        created.push(this);
+      }
+      getContext() {
+        return this._ctx;
+      }
+    }
+    globalThis.OffscreenCanvas = FakeOffscreen;
+    try {
+      const comp = R.createCompositor();
+      const target = makeCtx();
+      const cfg = R.normalize({
+        top: { mode: 'static', items: ['Acme'] },
+        bottom: { mode: 'scroll', items: ['Line one', 'Line two'], speed: 80 },
+      });
+
+      // First frame populates panel + marquee sprite surfaces.
+      comp.draw(target, 640, 360, cfg, null, 0);
+      const topPanelCtx = created[0]._ctx;
+      const botPanelCtx = created[1]._ctx;
+      const botSpriteCtx = created[2]._ctx;
+      const topFillsAfter1 = rects(topPanelCtx).length;
+      const botFillsAfter1 = rects(botPanelCtx).length;
+      const botSpriteTextsAfter1 = texts(botSpriteCtx).length;
+      expect(topFillsAfter1).toBeGreaterThan(0);
+      expect(botFillsAfter1).toBeGreaterThan(0);
+      expect(botSpriteTextsAfter1).toBeGreaterThan(0);
+
+      // Subsequent frames blit cached surfaces without re-drawing panels or text glyphs.
+      target.calls.length = 0;
+      comp.draw(target, 640, 360, cfg, null, 50);
+      expect(rects(topPanelCtx)).toHaveLength(topFillsAfter1);
+      expect(rects(botPanelCtx)).toHaveLength(botFillsAfter1);
+      expect(texts(botSpriteCtx)).toHaveLength(botSpriteTextsAfter1);
+      expect(images(target).length).toBeGreaterThanOrEqual(3);
+
+      // reset() invalidates cached layers so next draw re-renders them.
+      comp.reset();
+      comp.draw(target, 640, 360, cfg, null, 100);
+      expect(rects(topPanelCtx).length).toBeGreaterThan(topFillsAfter1);
+    } finally {
+      globalThis.OffscreenCanvas = origOffscreen;
+    }
+  });
 });
