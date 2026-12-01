@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import '../extension/config.js';
 import '../extension/license.js';
 
 const L = globalThis.MeetStripLicense;
+const C = globalThis.MeetStripConfig;
 
 const b64Url = (buf) =>
   Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -54,5 +56,14 @@ describe('MeetStripLicense (offline Ed25519)', () => {
   it('keeps beta unlocked while PRO_ENFORCED is false', () => {
     expect(L.PRO_ENFORCED).toBe(false);
     expect(L.isProActive({ valid: false })).toBe(true);
+    expect(L.tierFor(null)).toBe('team');
+    expect(L.canUse('qr', null)).toBe(true);
+    expect(L.canUseTemplate('liquid', null)).toBe(true);
+  });
+
+  it('maps Free template ids to real templates in config.js', () => {
+    for (const id of L.FREE_TEMPLATES) {
+      expect(C.templateById(id), id).not.toBeNull();
+    }
   });
 });

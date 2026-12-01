@@ -13,11 +13,13 @@ leaves your computer, at all.
 ## What is stored, and where
 
 Tickerline stores the settings you configure: the text on each bar, colours,
-position and size, the chosen template, and the logo image you choose.
+position and size, the chosen template, logo image, optional QR link, saved
+profiles, and any optional offline license token.
 
 These are written to Chrome's extension storage **on your own computer**
 (`chrome.storage.local`). They stay there until you change them or remove the
-extension.
+extension. Any license token is verified locally in your browser using public-key
+cryptography with zero network requests.
 
 ## What is not collected
 

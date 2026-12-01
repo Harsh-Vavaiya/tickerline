@@ -47,7 +47,7 @@ it in. Allow about 30 minutes, then a review that usually takes a few days.
 | Field | What to enter |
 |---|---|
 | Description | The whole block under **Detailed description** in `LISTING.md` |
-| Category | Productivity (closest match to *Workflow & Planning*) |
+| Category | `Communication` (matching `LISTING.md`) |
 | Language | English |
 | Store icon | `icon-store-128.png` |
 | Screenshots | Drag in **1 → 5, in order**. Most people only see the first. |

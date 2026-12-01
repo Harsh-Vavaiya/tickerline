@@ -16,6 +16,15 @@
   const CHECKOUT_URL = '';
   const PUBLIC_KEY_SPKI_B64 = '';
   const STORAGE_KEY = 'meetStripLicense';
+  const FREE_TEMPLATES = Object.freeze(['keynote', 'studio', 'minimal', 'broadcast']);
+  const PRO_FEATURES = Object.freeze([
+    'pro_templates',
+    'liquid_fill',
+    'logo',
+    'qr',
+    'profiles',
+    'brand_kit',
+  ]);
 
   function b64UrlToBytes(str) {
     const pad = '='.repeat((4 - (str.length % 4)) % 4);
@@ -73,13 +82,35 @@
     return !PRO_ENFORCED || !!(result && result.valid);
   }
 
+  function tierFor(result) {
+    if (!PRO_ENFORCED) return 'team';
+    if (!result || !result.valid) return 'free';
+    return result.tier === 'team' ? 'team' : 'pro';
+  }
+
+  function canUse(feature, result) {
+    const tier = tierFor(result);
+    if (tier === 'team') return true;
+    if (tier === 'pro') return feature !== 'team_seats';
+    return !PRO_FEATURES.includes(feature) && feature !== 'team_seats';
+  }
+
+  function canUseTemplate(id, result) {
+    return tierFor(result) !== 'free' || FREE_TEMPLATES.includes(id);
+  }
+
   const api = {
     PRO_ENFORCED,
     CHECKOUT_URL,
     PUBLIC_KEY_SPKI_B64,
     STORAGE_KEY,
+    FREE_TEMPLATES,
+    PRO_FEATURES,
     verifyToken,
     isProActive,
+    tierFor,
+    canUse,
+    canUseTemplate,
   };
   try {
     Object.defineProperty(root, 'MeetStripLicense', { value: api, configurable: true });

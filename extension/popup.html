@@ -70,6 +70,9 @@
     details.license { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
     details.license summary { cursor: pointer; color: var(--fg); font-weight: 500; }
     details.license .bar-actions { margin-top: 6px; }
+    .pro-tag { margin-left: auto; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: rgba(10,132,255,.16); color: var(--accent); flex: none; }
+    .tpl-card.is-locked { opacity: .82; }
+    .tier-note { margin-top: 6px; font-size: 11px; color: var(--muted); line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -261,7 +264,11 @@
       <a id="support" class="support" target="_blank" rel="noopener noreferrer" hidden>Buy me a coffee</a>
     </div>
     <details class="license" id="licenseDetails">
-      <summary id="licenseSummary">Pro license (Beta unlocked)</summary>
+      <summary id="licenseSummary">Pro &amp; Team unlocked (Beta)</summary>
+      <div class="tier-note">
+        <strong>Free:</strong> Blur-proof strip, 4 classic looks, text bars.<br />
+        <strong>Pro / Team:</strong> Liquid Glass, all 15 looks, logo, 10 QR modes, saved profiles &amp; Brand Kits.
+      </div>
       <div class="bar-actions">
         <input type="text" id="licenseKey" placeholder="TL1...." autocomplete="off" />
         <button class="btn sm" id="activateLicense" type="button">Activate</button>

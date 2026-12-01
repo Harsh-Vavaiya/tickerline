@@ -75,7 +75,7 @@ WHAT YOU GET
 • Two independent bars, each one movable and resizable
 • Liquid Glass optical surface + 15 studio & global looks: Liquid Glass, Liquid Frost, Keynote, Studio, Minimal, Editorial, Terminal, Broadcast, Newsdesk · London, Swiss Grid · Zurich, Market Wire · NYC, Tokyo · Shibuya, Left Bank · Paris, Nordic · Stockholm, Matchday · Global
 • Your logo, on its own or beside your text
-• Scannable QR code badge for your booking link or website
+• Scannable QR code badge with 10 placements (inside either bar, beside text, or as a larger floating card)
 • Saved profiles & 1-click Brand Kit export/import for teams
 • Alt+Shift+S to toggle the strip mid-call
 

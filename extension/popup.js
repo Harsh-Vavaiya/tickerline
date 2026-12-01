@@ -25,8 +25,8 @@
     pickLogo: $('pickLogo'), logoFile: $('logoFile'), logoThumb: $('logoThumb'), clearLogo: $('clearLogo'),
     profileList: $('profileList'), profileName: $('profileName'), saveProfile: $('saveProfile'), deleteProfile: $('deleteProfile'),
     exportKit: $('exportKit'), importKit: $('importKit'), kitFile: $('kitFile'), shareApp: $('shareApp'),
-    licenseSummary: $('licenseSummary'), licenseKey: $('licenseKey'), activateLicense: $('activateLicense'),
-    licenseStatus: $('licenseStatus'), upgradeLink: $('upgradeLink'),
+    licenseDetails: $('licenseDetails'), licenseSummary: $('licenseSummary'), licenseKey: $('licenseKey'),
+    activateLicense: $('activateLicense'), licenseStatus: $('licenseStatus'), upgradeLink: $('upgradeLink'),
     preview: $('preview'),
     cfgStatus: $('cfgStatus'), support: $('support'),
   };
@@ -50,7 +50,25 @@
   let previewVer = 0;
   let lastPreviewKey = '';
   let sceneCanvas = null;
+  let licenseRes = null;
   const compositor = R.createCompositor ? R.createCompositor() : null;
+
+  function hasPro(feature) {
+    return !L || L.canUse(feature, licenseRes);
+  }
+
+  function hasTpl(id) {
+    return !L || L.canUseTemplate(id, licenseRes);
+  }
+
+  function promptUpgrade(label) {
+    status(`${label} is a Pro feature — activate a key or upgrade below.`, true);
+    if (el.licenseDetails) {
+      el.licenseDetails.open = true;
+      el.licenseDetails.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (el.licenseKey) el.licenseKey.focus();
+  }
 
   function status(msg, isError) {
     el.cfgStatus.textContent = msg || '';
@@ -329,6 +347,11 @@
 
   async function selectTemplate(id) {
     const tpl = C.templateById(id);
+    if (tpl && !hasTpl(id)) {
+      syncTemplateUi();
+      promptUpgrade(tpl.name);
+      return;
+    }
     syncTemplateUi(tpl ? id : '');
     if (!tpl) return;
     // a template is a look, not content: keep the words and the logo
@@ -336,6 +359,25 @@
     syncTemplateUi(id);
     save(true);
     status(`Applied "${tpl.name}".`);
+  }
+
+  function renderProLocks() {
+    if (!el.templateSwatches) return;
+    const locked = L && L.PRO_ENFORCED && !L.isProActive(licenseRes);
+    for (const btn of el.templateSwatches.querySelectorAll('.tpl-card')) {
+      const id = btn.dataset.tpl;
+      const isProTpl = locked && !hasTpl(id);
+      btn.classList.toggle('is-locked', isProTpl);
+      let tag = btn.querySelector('.pro-tag');
+      if (isProTpl && !tag) {
+        tag = document.createElement('span');
+        tag.className = 'pro-tag';
+        tag.textContent = 'PRO';
+        btn.appendChild(tag);
+      } else if (!isProTpl && tag) {
+        tag.remove();
+      }
+    }
   }
 
   function wireTemplates() {
@@ -427,6 +469,7 @@
 
     if (el.saveProfile) {
       el.saveProfile.addEventListener('click', async () => {
+        if (!hasPro('profiles')) { promptUpgrade('Saved profiles'); return; }
         const name = (el.profileName.value || '').trim().slice(0, 40);
         if (!name) { status('Enter a profile name first.', true); return; }
         profiles[name] = JSON.parse(JSON.stringify(state));
@@ -450,6 +493,7 @@
 
     if (el.exportKit) {
       el.exportKit.addEventListener('click', () => {
+        if (!hasPro('brand_kit')) { promptUpgrade('Brand Kit export'); return; }
         const kit = { format: 'tickerline-kit-v1', config: state };
         const blob = new Blob([JSON.stringify(kit, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -463,7 +507,10 @@
     }
 
     if (el.importKit && el.kitFile) {
-      el.importKit.addEventListener('click', () => el.kitFile.click());
+      el.importKit.addEventListener('click', () => {
+        if (!hasPro('brand_kit')) { promptUpgrade('Brand Kit import'); return; }
+        el.kitFile.click();
+      });
       el.kitFile.addEventListener('change', async () => {
         const f = el.kitFile.files && el.kitFile.files[0];
         el.kitFile.value = '';
@@ -506,21 +553,26 @@
 
     const refresh = async (token) => {
       if (!token) {
-        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Pro license (Free tier)' : 'Pro license (Beta unlocked)';
+        licenseRes = null;
+        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier — Upgrade to Pro' : 'Pro & Team unlocked (Beta)';
         el.licenseStatus.textContent = 'Verified offline — zero network requests.';
+        renderProLocks();
         return;
       }
       const res = await L.verifyToken(token);
+      licenseRes = res;
       if (res.valid) {
-        el.licenseSummary.textContent = `Pro active (${res.tier})`;
+        const tierLabel = res.tier === 'team' ? `Team (${res.seats || 1} seats)` : 'Pro';
+        el.licenseSummary.textContent = `${tierLabel} active`;
         el.licenseStatus.textContent = res.email ? `Licensed to ${res.email}` : 'License verified offline.';
       } else if (res.reason === 'unconfigured') {
-        el.licenseSummary.textContent = 'Pro license (Beta unlocked)';
+        el.licenseSummary.textContent = 'Pro & Team unlocked (Beta)';
         el.licenseStatus.textContent = 'Offline key verifier ready; beta unlocked.';
       } else {
-        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Pro license (Invalid)' : 'Pro license (Beta unlocked)';
+        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier (Invalid key)' : 'Pro & Team unlocked (Beta)';
         el.licenseStatus.textContent = `License not active (${res.reason}).`;
       }
+      renderProLocks();
     };
     await refresh(saved);
 
@@ -546,6 +598,17 @@
     if (!saved) chrome.storage.local.set({ [KEY]: state });
 
     const onChange = (e) => {
+      const tgt = e && e.target;
+      if (tgt === el.qrUrl && tgt.value.trim() && !hasPro('qr')) {
+        tgt.value = state.qrUrl || '';
+        promptUpgrade('QR badge');
+        return;
+      }
+      if ((tgt === el.top.fill || tgt === el.bottom.fill) && tgt.value === 'liquid' && !hasPro('liquid_fill')) {
+        tgt.value = tgt === el.top.fill ? state.top.fill : state.bottom.fill;
+        promptUpgrade('Liquid Glass surface');
+        return;
+      }
       readForm();
       syncTemplateUi();
       previewVer += 1;
@@ -568,7 +631,10 @@
       }
     }
 
-    el.pickLogo.addEventListener('click', () => el.logoFile.click());
+    el.pickLogo.addEventListener('click', () => {
+      if (!hasPro('logo')) { promptUpgrade('Custom logo'); return; }
+      el.logoFile.click();
+    });
     el.logoFile.addEventListener('change', () => {
       const f = el.logoFile.files && el.logoFile.files[0];
       if (f) importLogo(f).catch((e) => console.warn('logo import failed', e));
