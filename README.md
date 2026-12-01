@@ -10,7 +10,7 @@ A news-style strip (logo and contact details) for your camera in Google Meet. Tw
 ## Load the extension
 
 1. Open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the `extension` folder.
-2. Click the Tickerline icon. Set your company text, logo, contact lines and color. The preview shows what others will see, with crop guides.
+2. Click the Tickerline icon. Pick a look (such as **Liquid Glass** or one of the global presets), set your company text, logo, QR link, contact lines, and color. The preview shows what others will see, with crop guides.
 3. Open Google Meet (reload the tab if it was already open) and join a meeting.
 
 `Alt+Shift+S` turns the strip on and off during a call. Every change applies live, no camera restart.

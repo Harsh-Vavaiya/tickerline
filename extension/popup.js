@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const KEY = 'meetStripCfg';
+  const PROFILES_KEY = 'meetStripProfiles';
+  const SHARE_URL = 'https://harsh-vavaiya.github.io/tickerline/';
 
   /*
    * Tip jar. The link hides itself if this is ever blanked out, so the popup
@@ -10,6 +12,7 @@
 
   const R = window.MeetStrip;
   const C = window.MeetStripConfig;
+  const L = window.MeetStripLicense;
   const $ = (id) => document.getElementById(id);
 
   const BARS = ['top', 'bottom'];
@@ -17,9 +20,13 @@
     enabled: $('enabled'), stateLabel: $('stateLabel'), guides: $('guides'),
     color: $('color'), textColor: $('textColor'), accent: $('accent'),
     opacity: $('opacity'), opacityVal: $('opacityVal'),
-    unmirror: $('unmirror'),
+    unmirror: $('unmirror'), qrUrl: $('qrUrl'),
     templateList: $('templateList'), templateSwatches: $('templateSwatches'), templateNote: $('templateNote'),
     pickLogo: $('pickLogo'), logoFile: $('logoFile'), logoThumb: $('logoThumb'), clearLogo: $('clearLogo'),
+    profileList: $('profileList'), profileName: $('profileName'), saveProfile: $('saveProfile'), deleteProfile: $('deleteProfile'),
+    exportKit: $('exportKit'), importKit: $('importKit'), kitFile: $('kitFile'), shareApp: $('shareApp'),
+    licenseSummary: $('licenseSummary'), licenseKey: $('licenseKey'), activateLicense: $('activateLicense'),
+    licenseStatus: $('licenseStatus'), upgradeLink: $('upgradeLink'),
     preview: $('preview'),
     cfgStatus: $('cfgStatus'), support: $('support'),
   };
@@ -77,6 +84,7 @@
     el.opacity.value = Math.round(state.opacity * 100);
     el.opacityVal.textContent = Math.round(state.opacity * 100) + '%';
     el.unmirror.checked = state.unmirror;
+    if (el.qrUrl) el.qrUrl.value = state.qrUrl || '';
     for (const name of BARS) {
       const bar = state[name];
       const f = el[name];
@@ -135,6 +143,7 @@
       accent: el.accent.value,
       opacity: Number(el.opacity.value) / 100,
       unmirror: el.unmirror.checked,
+      qrUrl: el.qrUrl ? el.qrUrl.value : '',
       top: readBar('top'),
       bottom: readBar('bottom'),
     });
@@ -285,10 +294,14 @@
     }
   }
 
+  function sameHex(a, b) {
+    return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+  }
+
   function matchesTemplate(cur, tpl) {
     if (!cur || !tpl || !tpl.cfg) return false;
     const t = tpl.cfg;
-    if (cur.color !== t.color || cur.textColor !== t.textColor || cur.accent !== t.accent) return false;
+    if (!sameHex(cur.color, t.color) || !sameHex(cur.textColor, t.textColor) || !sameHex(cur.accent, t.accent)) return false;
     if (Math.abs(cur.opacity - t.opacity) > 0.015) return false;
     for (const k of BARS) {
       const a = cur[k], b = t[k];
@@ -373,6 +386,151 @@
     el.support.hidden = false;
   }
 
+  let profiles = {};
+
+  function renderProfiles(selectedName) {
+    if (!el.profileList) return;
+    const names = Object.keys(profiles).sort((a, b) => a.localeCompare(b));
+    el.profileList.textContent = '';
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = names.length ? '— switch profile —' : '— no saved profiles —';
+    el.profileList.appendChild(blank);
+    for (const n of names) {
+      const o = document.createElement('option');
+      o.value = n;
+      o.textContent = n;
+      el.profileList.appendChild(o);
+    }
+    el.profileList.value = selectedName && profiles[selectedName] ? selectedName : '';
+    if (el.deleteProfile) el.deleteProfile.hidden = !el.profileList.value;
+  }
+
+  async function wireProfilesAndKits() {
+    const stored = await chrome.storage.local.get(PROFILES_KEY);
+    profiles = stored[PROFILES_KEY] && typeof stored[PROFILES_KEY] === 'object' ? stored[PROFILES_KEY] : {};
+    renderProfiles();
+
+    if (el.profileList) {
+      el.profileList.addEventListener('change', async () => {
+        const name = el.profileList.value;
+        if (el.deleteProfile) el.deleteProfile.hidden = !name;
+        if (!name || !profiles[name]) return;
+        await applyCfg(profiles[name], profiles[name].logo || null);
+        syncTemplateUi();
+        save(true);
+        status(`Loaded profile "${name}".`);
+      });
+    }
+
+    if (el.saveProfile) {
+      el.saveProfile.addEventListener('click', async () => {
+        const name = (el.profileName.value || '').trim().slice(0, 40);
+        if (!name) { status('Enter a profile name first.', true); return; }
+        profiles[name] = JSON.parse(JSON.stringify(state));
+        await chrome.storage.local.set({ [PROFILES_KEY]: profiles });
+        el.profileName.value = '';
+        renderProfiles(name);
+        status(`Saved profile "${name}".`);
+      });
+    }
+
+    if (el.deleteProfile) {
+      el.deleteProfile.addEventListener('click', async () => {
+        const name = el.profileList.value;
+        if (!name || !profiles[name]) return;
+        delete profiles[name];
+        await chrome.storage.local.set({ [PROFILES_KEY]: profiles });
+        renderProfiles();
+        status(`Deleted "${name}".`);
+      });
+    }
+
+    if (el.exportKit) {
+      el.exportKit.addEventListener('click', () => {
+        const kit = { format: 'tickerline-kit-v1', config: state };
+        const blob = new Blob([JSON.stringify(kit, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'tickerline-brand-kit.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status('Exported Brand Kit.');
+      });
+    }
+
+    if (el.importKit && el.kitFile) {
+      el.importKit.addEventListener('click', () => el.kitFile.click());
+      el.kitFile.addEventListener('change', async () => {
+        const f = el.kitFile.files && el.kitFile.files[0];
+        el.kitFile.value = '';
+        if (!f) return;
+        try {
+          const parsed = JSON.parse(await f.text());
+          const raw = parsed && parsed.config ? parsed.config : parsed;
+          if (!raw || typeof raw !== 'object') throw new Error('Invalid kit');
+          await applyCfg(raw, raw.logo || null);
+          syncTemplateUi();
+          save(true);
+          status('Imported Brand Kit.');
+        } catch (err) {
+          status('Could not read Brand Kit JSON.', true);
+        }
+      });
+    }
+
+    if (el.shareApp) {
+      el.shareApp.addEventListener('click', async () => {
+        const msg = `I use Tickerline to show my name, role, and contact strip on Google Meet (blur-proof): ${SHARE_URL}`;
+        try {
+          await navigator.clipboard.writeText(msg);
+          status('Share link copied.');
+        } catch {
+          status(SHARE_URL);
+        }
+      });
+    }
+  }
+
+  async function wireLicense() {
+    if (!L || !el.licenseSummary) return;
+    if (L.CHECKOUT_URL && el.upgradeLink) {
+      el.upgradeLink.href = L.CHECKOUT_URL;
+      el.upgradeLink.hidden = false;
+    }
+    const saved = (await chrome.storage.local.get(L.STORAGE_KEY))[L.STORAGE_KEY];
+    if (saved && el.licenseKey) el.licenseKey.value = saved;
+
+    const refresh = async (token) => {
+      if (!token) {
+        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Pro license (Free tier)' : 'Pro license (Beta unlocked)';
+        el.licenseStatus.textContent = 'Verified offline — zero network requests.';
+        return;
+      }
+      const res = await L.verifyToken(token);
+      if (res.valid) {
+        el.licenseSummary.textContent = `Pro active (${res.tier})`;
+        el.licenseStatus.textContent = res.email ? `Licensed to ${res.email}` : 'License verified offline.';
+      } else if (res.reason === 'unconfigured') {
+        el.licenseSummary.textContent = 'Pro license (Beta unlocked)';
+        el.licenseStatus.textContent = 'Offline key verifier ready; beta unlocked.';
+      } else {
+        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Pro license (Invalid)' : 'Pro license (Beta unlocked)';
+        el.licenseStatus.textContent = `License not active (${res.reason}).`;
+      }
+    };
+    await refresh(saved);
+
+    if (el.activateLicense) {
+      el.activateLicense.addEventListener('click', async () => {
+        const token = (el.licenseKey.value || '').trim();
+        await chrome.storage.local.set({ [L.STORAGE_KEY]: token });
+        await refresh(token);
+      });
+    }
+  }
+
   async function init() {
     const saved = (await chrome.storage.local.get(KEY))[KEY];
     state = R.normalize(saved || R.DEFAULTS);
@@ -380,6 +538,8 @@
     fillForm();
     wireTemplates();
     wireSupport();
+    await wireProfilesAndKits();
+    await wireLicense();
     await loadLogoBitmap();
     if (!saved) chrome.storage.local.set({ [KEY]: state });
 
@@ -389,7 +549,7 @@
       previewVer += 1;
       save(e && e.type === 'change');
     };
-    const simple = ['enabled', 'color', 'textColor', 'accent', 'opacity', 'unmirror'];
+    const simple = ['enabled', 'color', 'textColor', 'accent', 'opacity', 'unmirror', 'qrUrl'];
     for (const k of simple) {
       el[k].addEventListener('input', onChange);
       el[k].addEventListener('change', onChange);

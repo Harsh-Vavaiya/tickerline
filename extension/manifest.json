@@ -30,6 +30,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "qr.js",
         "strip.js",
         "inject.js"
       ],

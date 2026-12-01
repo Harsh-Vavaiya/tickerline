@@ -83,6 +83,7 @@
     accent: '#0A84FF',
     opacity: 0.58,
     unmirror: true,
+    qrUrl: '',
     top: DEFAULT_TOP,
     bottom: DEFAULT_BOTTOM,
   });
@@ -160,6 +161,7 @@
       accent: isHex(c.accent) ? c.accent : DEFAULTS.accent,
       opacity: clamp(c.opacity ?? DEFAULTS.opacity, 0.1, 1),
       unmirror: c.unmirror !== undefined ? !!c.unmirror : DEFAULTS.unmirror,
+      qrUrl: typeof c.qrUrl === 'string' ? c.qrUrl.trim().slice(0, 150) : DEFAULTS.qrUrl,
       top: normalizeBar(c.top, DEFAULT_TOP, c.heightPct),
       bottom: normalizeBar(c.bottom, DEFAULT_BOTTOM, c.heightPct),
     };
@@ -387,6 +389,46 @@
     return { w: lw, h: (logo.height * lw) / logo.width };
   }
 
+  function qrBox(bar, r, qrUrl) {
+    if (!qrUrl || !root.MeetStripQR || r.h < 18) return null;
+    const qr = root.MeetStripQR.encode(qrUrl);
+    if (!qr) return null;
+    const pad = Math.max(2, Math.round(r.h * 0.09));
+    const size = r.h - pad * 2;
+    if (size < 14 || size > r.w * 0.35) return null;
+    const rightInset = bar.shape === 'pill' ? Math.max(pad, Math.round(r.h * 0.22)) : pad;
+    return {
+      qr,
+      size,
+      pad,
+      x: r.x + r.w - rightInset - size,
+      y: r.y + pad,
+      usedRight: rightInset + size + pad,
+    };
+  }
+
+  function drawQR(ctx, box) {
+    if (!box) return;
+    ctx.save();
+    roundRect(ctx, box.x, box.y, box.size, box.size, Math.max(2, Math.round(box.size * 0.12)));
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    const { size: n, modules } = box.qr;
+    const inner = box.size * 0.84;
+    const cell = inner / n;
+    const x0 = box.x + (box.size - inner) / 2;
+    const y0 = box.y + (box.size - inner) / 2;
+    ctx.fillStyle = '#0B0B0D';
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (modules[r * n + c]) {
+          ctx.fillRect(x0 + c * cell, y0 + r * cell, Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   function drawMarquee(ctx, bar, c, r, nowMs) {
     if (!bar.items.length) return; // nothing to scroll; don't chase bare separators
     const px = Math.max(9, Math.round(r.h * 0.44));
@@ -414,9 +456,11 @@
     ctx.restore();
   }
 
-  function drawFixed(ctx, bar, c, r, nowMs, logo) {
+  function drawFixed(ctx, bar, c, r, nowMs, logo, qbox) {
     const pad = Math.max(2, Math.round(r.h * 0.22));
-    const innerW = r.w - pad * 2;
+    const rightReserved = qbox ? qbox.usedRight : 0;
+    const availW = r.w - rightReserved;
+    const innerW = availW - pad * 2;
     if (innerW <= 0) return;
     const startPx = Math.round(r.h * 0.42);
     const minPx = Math.max(9, Math.round(r.h * 0.22));
@@ -443,7 +487,7 @@
     ctx.save();
     panelPath(ctx, bar, r);
     ctx.clip();
-    let x = r.x + (r.w - (lw + gap + tw)) / 2;
+    let x = r.x + (availW - (lw + gap + tw)) / 2;
     const cy = r.y + r.h / 2;
     if (lw) {
       ctx.drawImage(logo, x, cy - lh / 2, lw, lh);
@@ -453,17 +497,19 @@
     ctx.restore();
   }
 
-  function drawOneBar(ctx, bar, c, w, h, nowMs, logo, edge) {
+  function drawOneBar(ctx, bar, c, w, h, nowMs, logo, edge, qrUrl) {
     if (!bar.enabled) return;
     const hasLogo = !!(logo && logo.width && logo.height);
-    // a bar with only a logo is valid; a bar with neither is not
-    if (!bar.items.length && !hasLogo) return;
     const r = barRect(bar, w, h);
     if (r.w < 1 || r.h < 1) return;
+    const qbox = qrBox(bar, r, qrUrl);
+    // a bar with only a logo or QR is valid; a bar with none is not
+    if (!bar.items.length && !hasLogo && !qbox) return;
     drawPanel(ctx, bar, c, r, edge);
+    if (qbox) drawQR(ctx, qbox);
 
     if (bar.mode !== 'scroll') {
-      drawFixed(ctx, bar, c, r, nowMs, logo);
+      drawFixed(ctx, bar, c, r, nowMs, logo, qbox);
       return;
     }
 
@@ -471,28 +517,33 @@
     // bar and scroll the items through whatever width is left.
     const pad = Math.max(2, Math.round(r.h * 0.22));
     const box = logoSize(logo, r, pad);
-    if (!box) {
-      drawMarquee(ctx, bar, c, r, nowMs);
-      return;
+    const usedLeft = box ? pad + box.w + pad : 0;
+    const usedRight = qbox ? qbox.usedRight : 0;
+    if (box) {
+      ctx.save();
+      panelPath(ctx, bar, r);
+      ctx.clip();
+      ctx.drawImage(logo, r.x + pad, r.y + (r.h - box.h) / 2, box.w, box.h);
+      ctx.restore();
     }
-    ctx.save();
-    panelPath(ctx, bar, r);
-    ctx.clip();
-    ctx.drawImage(logo, r.x + pad, r.y + (r.h - box.h) / 2, box.w, box.h);
-    ctx.restore();
-    const used = pad + box.w + pad;
-    if (r.w - used > 1) drawMarquee(ctx, bar, c, { x: r.x + used, y: r.y, w: r.w - used, h: r.h }, nowMs);
+    const remW = r.w - usedLeft - usedRight;
+    if (remW > 1) drawMarquee(ctx, bar, c, { x: r.x + usedLeft, y: r.y, w: remW, h: r.h }, nowMs);
   }
 
-  function barHasContent(bar, logo) {
+  function barHasContent(bar, logo, qrUrl) {
     if (!bar || !bar.enabled) return false;
     const hasLogo = !!(logo && logo.width && logo.height);
-    return bar.items.length > 0 || hasLogo;
+    const hasQr = !!(qrUrl && root.MeetStripQR && root.MeetStripQR.encode(qrUrl));
+    return bar.items.length > 0 || hasLogo || hasQr;
   }
 
   /** Whether a normalized config + logo will draw anything visible. */
   function hasContent(cfg, logo) {
-    return !!(cfg && cfg.enabled && (barHasContent(cfg.top, logo) || barHasContent(cfg.bottom, logo)));
+    return !!(
+      cfg &&
+      cfg.enabled &&
+      (barHasContent(cfg.top, logo, '') || barHasContent(cfg.bottom, null, cfg.qrUrl))
+    );
   }
 
   function rotateIndex(bar, nowMs) {
@@ -519,8 +570,8 @@
       return;
     }
     ctx.save();
-    drawOneBar(ctx, c.top, c, w, h, nowMs, logo, 'bottom');
-    drawOneBar(ctx, c.bottom, c, w, h, nowMs, null, 'top');
+    drawOneBar(ctx, c.top, c, w, h, nowMs, logo, 'bottom', '');
+    drawOneBar(ctx, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl);
     ctx.restore();
     if (opts && opts.guides) drawGuides(ctx, w, h);
   }
@@ -543,14 +594,14 @@
     return slot;
   }
 
-  function barStyleKey(bar, c, w, h, logoKey, idx) {
+  function barStyleKey(bar, c, w, h, logoKey, idx, qrUrl) {
     return [
       w, h,
       c.color, c.textColor, c.accent, c.opacity,
       bar.mode, bar.shape, bar.fill, bar.font, bar.weight,
       bar.tracking, bar.uppercase ? 1 : 0, bar.shadow ? 1 : 0, bar.divider ? 1 : 0,
       bar.xPct, bar.yPct, bar.widthPct, bar.heightPct,
-      idx, logoKey,
+      idx, logoKey, qrUrl || '',
       bar.items.join('\u0001'),
     ].join('|');
   }
@@ -579,8 +630,8 @@
       return id;
     }
 
-    function drawBarCached(ctx, slot, bar, c, w, h, nowMs, logo, edge) {
-      if (!barHasContent(bar, logo)) return;
+    function drawBarCached(ctx, slot, bar, c, w, h, nowMs, logo, edge, qrUrl) {
+      if (!barHasContent(bar, logo, qrUrl)) return;
       const r = barRect(bar, w, h);
       if (r.w < 1 || r.h < 1) return;
 
@@ -592,24 +643,25 @@
 
       if (bar.mode !== 'scroll') {
         const idx = rotateIndex(bar, nowMs);
-        const key = barStyleKey(bar, c, w, h, lKey, idx);
+        const key = barStyleKey(bar, c, w, h, lKey, idx, qrUrl);
         const panel = ensureSurface(slot.panel, sw, sh);
         if (panel.key !== key) {
           panel.ctx.setTransform(1, 0, 0, 1, 0, 0);
           panel.ctx.clearRect(0, 0, sw, sh);
           panel.ctx.translate(-ox, -oy);
-          drawOneBar(panel.ctx, bar, c, w, h, nowMs, logo, edge);
+          drawOneBar(panel.ctx, bar, c, w, h, nowMs, logo, edge, qrUrl);
           panel.key = key;
         }
         ctx.drawImage(panel.canvas, ox, oy);
         return;
       }
 
-      // Scroll mode: cache panel + pinned logo separately from the scrolling text sprite.
-      const panelKey = barStyleKey(bar, c, w, h, lKey, 'scroll-panel');
+      // Scroll mode: cache panel + pinned logo + QR separately from the scrolling text sprite.
+      const panelKey = barStyleKey(bar, c, w, h, lKey, 'scroll-panel', qrUrl);
       const panel = ensureSurface(slot.panel, sw, sh);
       const pad = Math.max(2, Math.round(r.h * 0.22));
       const box = lKey ? logoSize(logo, r, pad) : null;
+      const qbox = qrBox(bar, r, qrUrl);
       if (panel.key !== panelKey) {
         panel.ctx.setTransform(1, 0, 0, 1, 0, 0);
         panel.ctx.clearRect(0, 0, sw, sh);
@@ -622,13 +674,17 @@
           panel.ctx.drawImage(logo, r.x + pad, r.y + (r.h - box.h) / 2, box.w, box.h);
           panel.ctx.restore();
         }
+        if (qbox) drawQR(panel.ctx, qbox);
         panel.key = panelKey;
       }
       ctx.drawImage(panel.canvas, ox, oy);
 
       if (!bar.items.length) return;
-      const used = box ? pad + box.w + pad : 0;
-      const mr = box ? { x: r.x + used, y: r.y, w: r.w - used, h: r.h } : r;
+      const usedLeft = box ? pad + box.w + pad : 0;
+      const usedRight = qbox ? qbox.usedRight : 0;
+      const mr = (usedLeft || usedRight)
+        ? { x: r.x + usedLeft, y: r.y, w: r.w - usedLeft - usedRight, h: r.h }
+        : r;
       if (mr.w <= 1) return;
 
       const px = Math.max(9, Math.round(mr.h * 0.44));
@@ -689,8 +745,8 @@
           return;
         }
         ctx.save();
-        drawBarCached(ctx, slots.top, c.top, c, w, h, nowMs, logo, 'bottom');
-        drawBarCached(ctx, slots.bottom, c.bottom, c, w, h, nowMs, null, 'top');
+        drawBarCached(ctx, slots.top, c.top, c, w, h, nowMs, logo, 'bottom', '');
+        drawBarCached(ctx, slots.bottom, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl);
         ctx.restore();
         if (opts && opts.guides) drawGuides(ctx, w, h);
       },

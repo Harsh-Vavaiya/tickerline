@@ -73,8 +73,10 @@ WHAT YOU GET
 
 • A scrolling ticker, or static text, or text that rotates between lines
 • Two independent bars, each one movable and resizable
-• Six looks: Keynote, Studio, Minimal, Editorial, Terminal, Broadcast
+• Liquid Glass optical surface + 15 studio & global looks: Liquid Glass, Liquid Frost, Keynote, Studio, Minimal, Editorial, Terminal, Broadcast, Newsdesk · London, Swiss Grid · Zurich, Market Wire · NYC, Tokyo · Shibuya, Left Bank · Paris, Nordic · Stockholm, Matchday · Global
 • Your logo, on its own or beside your text
+• Scannable QR code badge for your booking link or website
+• Saved profiles & 1-click Brand Kit export/import for teams
 • Alt+Shift+S to toggle the strip mid-call
 
 
@@ -100,7 +102,8 @@ KNOWN LIMITS, UP FRONT
 • Chrome and Edge only. It relies on insertable streams, which other browsers
   do not support yet.
 • Google Meet only for now.
-• The "glass" surface is translucency, not a true frosted blur.
+• The "glass" and "liquid glass" surfaces use optical highlights and translucency
+  rather than sampling live background pixels behind the bar.
 
 Tickerline is not affiliated with or endorsed by Google. Google Meet is a
 trademark of Google LLC.
@@ -191,8 +194,8 @@ Caption: `Survives Meet's background blur.`
 strip.
 Caption: `Set it once. Change it live, mid-call.`
 
-**4 — Range.** The six templates as a grid.
-Caption: `Six looks, from keynote to newsroom.`
+**4 — Range.** Liquid Glass and the global templates grid (`lab/templates.html`).
+Caption: `15 global looks, from Liquid Glass to newsroom.`
 
 **5 — Reach.** A grid call with three or four tiles, yours the one carrying the
 strip, so the benefit is obvious in context.

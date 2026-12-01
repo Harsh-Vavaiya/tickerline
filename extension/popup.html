@@ -64,6 +64,12 @@
     .tpl-swatch.is-liquid::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 55%, rgba(255,255,255,.32) 100%); pointer-events: none; }
     .tpl-swatch i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; display: block; }
     .tpl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-actions { display: flex; gap: 6px; align-items: center; }
+    .bar-actions input[type=text], .bar-actions select { flex: 1; min-width: 0; }
+    .btn.sm { padding: 5px 8px; font-size: 12px; white-space: nowrap; }
+    details.license { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+    details.license summary { cursor: pointer; color: var(--fg); font-weight: 500; }
+    details.license .bar-actions { margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -207,6 +213,30 @@
     <div class="slider"><span>Y</span><input type="range" id="bottomY" min="0" max="100" step="1" /><output id="bottomYVal"></output></div>
     <div class="slider"><span>Width</span><input type="range" id="bottomW" min="10" max="100" step="1" /><output id="bottomWVal"></output></div>
     <div class="slider"><span>Height</span><input type="range" id="bottomH" min="4" max="40" step="1" /><output id="bottomHVal"></output></div>
+    <label class="field" style="margin-top:6px">
+      <span>QR badge link (optional — booking or site)</span>
+      <input type="text" id="qrUrl" maxlength="150" placeholder="https://cal.com/your-name" />
+    </label>
+  </section>
+
+  <section>
+    <h2>Profiles &amp; Brand Kit</h2>
+    <div class="bar-actions" style="margin-bottom:6px">
+      <select id="profileList" aria-label="Saved profiles"></select>
+      <button class="btn sm" id="deleteProfile" type="button" title="Delete selected profile" hidden>Delete</button>
+    </div>
+    <div class="bar-actions" style="margin-bottom:8px">
+      <input type="text" id="profileName" maxlength="40" placeholder="Profile name (e.g. Sales Demo)" />
+      <button class="btn sm" id="saveProfile" type="button">Save</button>
+    </div>
+    <div class="row">
+      <div class="bar-actions">
+        <button class="btn sm" id="exportKit" type="button">Export Kit</button>
+        <button class="btn sm" id="importKit" type="button">Import Kit</button>
+        <input type="file" id="kitFile" accept="application/json,.json" hidden />
+      </div>
+      <button class="btn sm" id="shareApp" type="button">Copy share link</button>
+    </div>
   </section>
 
   <footer>
@@ -215,10 +245,23 @@
       <span id="cfgStatus" role="status" aria-live="polite"></span>
       <a id="support" class="support" target="_blank" rel="noopener noreferrer" hidden>Buy me a coffee</a>
     </div>
+    <details class="license" id="licenseDetails">
+      <summary id="licenseSummary">Pro license (Beta unlocked)</summary>
+      <div class="bar-actions">
+        <input type="text" id="licenseKey" placeholder="TL1...." autocomplete="off" />
+        <button class="btn sm" id="activateLicense" type="button">Activate</button>
+      </div>
+      <div class="row caption" style="margin-top:6px">
+        <span id="licenseStatus">Verified offline — zero network requests.</span>
+        <a id="upgradeLink" class="support" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+      </div>
+    </details>
   </footer>
 
+  <script src="qr.js"></script>
   <script src="strip.js"></script>
   <script src="config.js"></script>
+  <script src="license.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
