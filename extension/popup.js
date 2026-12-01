@@ -18,7 +18,7 @@
     color: $('color'), textColor: $('textColor'), accent: $('accent'),
     opacity: $('opacity'), opacityVal: $('opacityVal'),
     unmirror: $('unmirror'),
-    templateList: $('templateList'), templateNote: $('templateNote'),
+    templateList: $('templateList'), templateSwatches: $('templateSwatches'), templateNote: $('templateNote'),
     pickLogo: $('pickLogo'), logoFile: $('logoFile'), logoThumb: $('logoThumb'), clearLogo: $('clearLogo'),
     preview: $('preview'),
     cfgStatus: $('cfgStatus'), support: $('support'),
@@ -285,6 +285,44 @@
     }
   }
 
+  function matchesTemplate(cur, tpl) {
+    if (!cur || !tpl || !tpl.cfg) return false;
+    const t = tpl.cfg;
+    if (cur.color !== t.color || cur.textColor !== t.textColor || cur.accent !== t.accent) return false;
+    if (Math.abs(cur.opacity - t.opacity) > 0.015) return false;
+    for (const k of BARS) {
+      const a = cur[k], b = t[k];
+      if (a.shape !== b.shape || a.fill !== b.fill || a.font !== b.font || a.weight !== b.weight) return false;
+      if (!!a.uppercase !== !!b.uppercase || !!a.shadow !== !!b.shadow || !!a.divider !== !!b.divider) return false;
+    }
+    return true;
+  }
+
+  function syncTemplateUi(id) {
+    const activeId = id !== undefined
+      ? id
+      : (C.TEMPLATES.find((t) => matchesTemplate(state, t)) || {}).id || '';
+    el.templateList.value = activeId;
+    const tpl = C.templateById(activeId);
+    el.templateNote.textContent = tpl ? tpl.note : '';
+    if (el.templateSwatches) {
+      for (const btn of el.templateSwatches.querySelectorAll('.tpl-card')) {
+        btn.setAttribute('aria-pressed', btn.dataset.tpl === activeId ? 'true' : 'false');
+      }
+    }
+  }
+
+  async function selectTemplate(id) {
+    const tpl = C.templateById(id);
+    syncTemplateUi(tpl ? id : '');
+    if (!tpl) return;
+    // a template is a look, not content: keep the words and the logo
+    await applyCfg(C.applyTemplate(state, id), state.logo);
+    syncTemplateUi(id);
+    save(true);
+    status(`Applied "${tpl.name}".`);
+  }
+
   function wireTemplates() {
     const blank = document.createElement('option');
     blank.value = '';
@@ -295,17 +333,33 @@
       o.value = t.id;
       o.textContent = t.name;
       el.templateList.appendChild(o);
+
+      if (el.templateSwatches) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tpl-card';
+        btn.dataset.tpl = t.id;
+        btn.title = t.note;
+        btn.setAttribute('aria-pressed', 'false');
+
+        const swatch = document.createElement('span');
+        swatch.className = 'tpl-swatch' + (t.cfg.top.fill === 'liquid' || t.cfg.bottom.fill === 'liquid' ? ' is-liquid' : '');
+        swatch.style.background = t.cfg.color;
+        const bar = document.createElement('i');
+        bar.style.background = t.cfg.accent;
+        swatch.appendChild(bar);
+
+        const name = document.createElement('span');
+        name.className = 'tpl-name';
+        name.textContent = t.name;
+
+        btn.append(swatch, name);
+        btn.addEventListener('click', () => selectTemplate(t.id));
+        el.templateSwatches.appendChild(btn);
+      }
     }
-    el.templateList.addEventListener('change', async () => {
-      const id = el.templateList.value;
-      const tpl = C.templateById(id);
-      el.templateNote.textContent = tpl ? tpl.note : '';
-      if (!tpl) return;
-      // a template is a look, not content: keep the words and the logo
-      await applyCfg(C.applyTemplate(state, id), state.logo);
-      save();
-      status(`Applied "${tpl.name}".`);
-    });
+    el.templateList.addEventListener('change', () => selectTemplate(el.templateList.value));
+    syncTemplateUi();
   }
 
   function wireSupport() {
@@ -331,6 +385,7 @@
 
     const onChange = (e) => {
       readForm();
+      syncTemplateUi();
       previewVer += 1;
       save(e && e.type === 'change');
     };

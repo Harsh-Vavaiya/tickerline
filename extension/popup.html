@@ -55,6 +55,15 @@
     .support { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
     .support:hover { text-decoration: underline; }
     #cfgStatus { font-size: 11.5px; }
+    .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 8px; max-height: 152px; overflow-y: auto; padding-right: 2px; }
+    .tpl-card { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--fg); font: inherit; font-size: 11.5px; font-weight: 500; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; min-width: 0; }
+    .tpl-card:hover { border-color: var(--muted); }
+    .tpl-card:active { transform: scale(0.985); }
+    .tpl-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; font-weight: 600; }
+    .tpl-swatch { width: 22px; height: 14px; border-radius: 4px; flex: none; position: relative; overflow: hidden; border: 1px solid rgba(128,128,128,.28); }
+    .tpl-swatch.is-liquid::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 55%, rgba(255,255,255,.32) 100%); pointer-events: none; }
+    .tpl-swatch i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; display: block; }
+    .tpl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -81,7 +90,8 @@
       <span>Template</span>
       <select id="templateList"></select>
     </label>
-    <div class="caption" id="templateNote" style="margin:-4px 0 8px"></div>
+    <div class="tpl-grid" id="templateSwatches" role="group" aria-label="Preset templates"></div>
+    <div class="caption" id="templateNote" style="margin:-2px 0 8px"></div>
     <div class="grid2">
       <label class="field"><span>Panel color</span><input type="color" id="color" /></label>
       <label class="field"><span>Text color</span><input type="color" id="textColor" /></label>
@@ -112,8 +122,9 @@
       </label>
       <label class="field"><span>Surface</span>
         <select id="topFill">
-          <option value="glass">Glass</option><option value="gradient">Gradient</option>
-          <option value="solid">Solid</option><option value="none">None</option>
+          <option value="liquid">Liquid Glass</option><option value="glass">Glass</option>
+          <option value="gradient">Gradient</option><option value="solid">Solid</option>
+          <option value="none">None</option>
         </select>
       </label>
       <label class="field"><span>Typeface</span>
@@ -167,8 +178,9 @@
       </label>
       <label class="field"><span>Surface</span>
         <select id="bottomFill">
-          <option value="glass">Glass</option><option value="gradient">Gradient</option>
-          <option value="solid">Solid</option><option value="none">None</option>
+          <option value="liquid">Liquid Glass</option><option value="glass">Glass</option>
+          <option value="gradient">Gradient</option><option value="solid">Solid</option>
+          <option value="none">None</option>
         </select>
       </label>
       <label class="field"><span>Typeface</span>

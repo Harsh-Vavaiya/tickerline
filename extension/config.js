@@ -23,6 +23,48 @@
    */
   const TEMPLATES = [
     {
+      id: 'liquid',
+      name: 'Liquid Glass',
+      note: 'Optical glass capsules with specular Fresnel rim and soft glow.',
+      cfg: {
+        color: '#10141C',
+        textColor: '#FFFFFF',
+        accent: '#38BDF8',
+        opacity: 0.56,
+        top: {
+          shape: 'pill', fill: 'liquid', font: 'display', weight: 600, tracking: -0.01,
+          uppercase: false, shadow: true, divider: false,
+          xPct: 0, yPct: 4, widthPct: 100, heightPct: 11, mode: 'static',
+        },
+        bottom: {
+          shape: 'pill', fill: 'liquid', font: 'display', weight: 500, tracking: 0,
+          uppercase: false, shadow: true, divider: false,
+          xPct: 0, yPct: 84, widthPct: 100, heightPct: 11, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'liquid-frost',
+      name: 'Liquid Frost',
+      note: 'Bright crystal glass pills with dark ink and crisp bevel.',
+      cfg: {
+        color: '#EEF2F7',
+        textColor: '#111318',
+        accent: '#0A84FF',
+        opacity: 0.72,
+        top: {
+          shape: 'pill', fill: 'liquid', font: 'display', weight: 600, tracking: -0.01,
+          uppercase: false, shadow: false, divider: false,
+          xPct: 0, yPct: 4, widthPct: 100, heightPct: 11, mode: 'static',
+        },
+        bottom: {
+          shape: 'pill', fill: 'liquid', font: 'text', weight: 500, tracking: 0,
+          uppercase: false, shadow: false, divider: false,
+          xPct: 0, yPct: 84, widthPct: 100, heightPct: 11, mode: 'scroll',
+        },
+      },
+    },
+    {
       id: 'keynote',
       name: 'Keynote',
       note: 'Dark glass pills, tight type. The default.',
@@ -144,6 +186,153 @@
         bottom: {
           shape: 'full', fill: 'gradient', font: 'display', weight: 600, tracking: 0.01,
           uppercase: false, shadow: false, divider: true,
+          xPct: 0, yPct: 88, widthPct: 100, heightPct: 12, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'newsdesk',
+      name: 'Newsdesk · London',
+      note: 'British global broadcast: deep crimson bar, crisp uppercase desk.',
+      cfg: {
+        color: '#8F0000',
+        textColor: '#FFFFFF',
+        accent: '#FFFFFF',
+        opacity: 0.94,
+        top: {
+          shape: 'full', fill: 'solid', font: 'display', weight: 700, tracking: 0.04,
+          uppercase: true, shadow: false, divider: true,
+          xPct: 0, yPct: 0, widthPct: 100, heightPct: 11, mode: 'static',
+        },
+        bottom: {
+          shape: 'full', fill: 'gradient', font: 'text', weight: 600, tracking: 0.01,
+          uppercase: false, shadow: false, divider: true,
+          xPct: 0, yPct: 88, widthPct: 100, heightPct: 12, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'swiss',
+      name: 'Swiss Grid · Zurich',
+      note: 'Zurich modernism: stark alabaster bar, black type, signal red rule.',
+      cfg: {
+        color: '#F4F3EF',
+        textColor: '#111111',
+        accent: '#E1251B',
+        opacity: 0.96,
+        top: {
+          shape: 'full', fill: 'solid', font: 'display', weight: 700, tracking: -0.02,
+          uppercase: false, shadow: false, divider: true,
+          xPct: 0, yPct: 0, widthPct: 100, heightPct: 11, mode: 'static',
+        },
+        bottom: {
+          shape: 'full', fill: 'solid', font: 'text', weight: 500, tracking: 0,
+          uppercase: false, shadow: false, divider: true,
+          xPct: 0, yPct: 89, widthPct: 100, heightPct: 11, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'market',
+      name: 'Market Wire · NYC',
+      note: 'Financial newsroom: obsidian frame, amber rule, mono ticker.',
+      cfg: {
+        color: '#090A0C',
+        textColor: '#F9FAFB',
+        accent: '#FF9F0A',
+        opacity: 0.92,
+        top: {
+          shape: 'full', fill: 'solid', font: 'display', weight: 700, tracking: 0.06,
+          uppercase: true, shadow: false, divider: true,
+          xPct: 0, yPct: 0, widthPct: 100, heightPct: 9, mode: 'static',
+        },
+        bottom: {
+          shape: 'full', fill: 'solid', font: 'mono', weight: 600, tracking: 0.06,
+          uppercase: true, shadow: false, divider: true,
+          xPct: 0, yPct: 90, widthPct: 100, heightPct: 10, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'tokyo',
+      name: 'Tokyo · Shibuya',
+      note: 'Midnight indigo glass HUD with electric cyan edge and tight type.',
+      cfg: {
+        color: '#0A0F1E',
+        textColor: '#E8F7FF',
+        accent: '#00E5FF',
+        opacity: 0.84,
+        top: {
+          shape: 'pill', fill: 'liquid', font: 'mono', weight: 600, tracking: 0.1,
+          uppercase: true, shadow: true, divider: false,
+          xPct: 0, yPct: 4, widthPct: 100, heightPct: 10, mode: 'static',
+        },
+        bottom: {
+          shape: 'full', fill: 'gradient', font: 'display', weight: 600, tracking: 0.03,
+          uppercase: false, shadow: true, divider: true,
+          xPct: 0, yPct: 89, widthPct: 100, heightPct: 11, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'monocle',
+      name: 'Left Bank · Paris',
+      note: 'Parisian editorial: espresso paper, serif type, warm brass rule.',
+      cfg: {
+        color: '#1D1916',
+        textColor: '#FAF5EC',
+        accent: '#D4A359',
+        opacity: 0.88,
+        top: {
+          shape: 'pill', fill: 'gradient', font: 'serif', weight: 600, tracking: 0.02,
+          uppercase: false, shadow: true, divider: false,
+          xPct: 0, yPct: 4, widthPct: 100, heightPct: 11, mode: 'static',
+        },
+        bottom: {
+          shape: 'full', fill: 'solid', font: 'serif', weight: 400, tracking: 0.03,
+          uppercase: false, shadow: false, divider: true,
+          xPct: 0, yPct: 88, widthPct: 100, heightPct: 12, mode: 'rotate',
+        },
+      },
+    },
+    {
+      id: 'nordic',
+      name: 'Nordic · Stockholm',
+      note: 'Scandinavian calm: warm stone pills with international orange accent.',
+      cfg: {
+        color: '#EAE7E1',
+        textColor: '#18181B',
+        accent: '#FF4F00',
+        opacity: 0.9,
+        top: {
+          shape: 'pill', fill: 'solid', font: 'display', weight: 600, tracking: -0.01,
+          uppercase: false, shadow: false, divider: false,
+          xPct: 0, yPct: 4, widthPct: 100, heightPct: 10, mode: 'static',
+        },
+        bottom: {
+          shape: 'pill', fill: 'solid', font: 'text', weight: 500, tracking: 0,
+          uppercase: false, shadow: false, divider: true,
+          xPct: 0, yPct: 85, widthPct: 100, heightPct: 10, mode: 'scroll',
+        },
+      },
+    },
+    {
+      id: 'sport',
+      name: 'Matchday · Global',
+      note: 'Live sports chyron: dark slate, bold uppercase, electric lime rule.',
+      cfg: {
+        color: '#111827',
+        textColor: '#FFFFFF',
+        accent: '#84CC16',
+        opacity: 0.92,
+        top: {
+          shape: 'pill', fill: 'gradient', font: 'display', weight: 700, tracking: 0.04,
+          uppercase: true, shadow: true, divider: false,
+          xPct: 0, yPct: 4, widthPct: 100, heightPct: 11, mode: 'static',
+        },
+        bottom: {
+          shape: 'full', fill: 'solid', font: 'display', weight: 700, tracking: 0.02,
+          uppercase: true, shadow: false, divider: true,
           xPct: 0, yPct: 88, widthPct: 100, heightPct: 12, mode: 'scroll',
         },
       },

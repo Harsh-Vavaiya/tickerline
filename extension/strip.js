@@ -23,7 +23,7 @@
   const SEP = '   ·   ';
   const MODES = ['static', 'rotate', 'scroll'];
   const SHAPES = ['full', 'pill'];
-  const FILLS = ['solid', 'gradient', 'glass', 'none'];
+  const FILLS = ['solid', 'gradient', 'glass', 'liquid', 'none'];
 
   // System faces first, so this picks up SF on macOS and Segoe UI Variable on
   // Windows 11 rather than falling back to something generic.
@@ -254,6 +254,47 @@
       ctx.globalAlpha = c.opacity;
       ctx.fillStyle = c.color;
       ctx.fill();
+    } else if (bar.fill === 'liquid') {
+      // Optical glass body: brighter top & bottom edges with a clearer centre.
+      const g = ctx.createLinearGradient(r.x, r.y, r.x + r.w * 0.25, r.y + r.h);
+      g.addColorStop(0, rgba(c.color, Math.min(1, c.opacity * 0.88)));
+      g.addColorStop(0.5, rgba(c.color, Math.max(0.08, c.opacity * 0.56)));
+      g.addColorStop(1, rgba(c.color, Math.min(1, c.opacity * 0.78)));
+      ctx.fillStyle = g;
+      ctx.fill();
+
+      // Clipped specular caustics + Fresnel lens rim inside the capsule.
+      ctx.save();
+      ctx.clip();
+
+      const sheen = ctx.createLinearGradient(0, r.y, 0, r.y + r.h * 0.54);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+      sheen.addColorStop(0.35, 'rgba(255, 255, 255, 0.08)');
+      sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(r.x, r.y, r.w, r.h * 0.54);
+
+      const bounce = ctx.createLinearGradient(0, r.y + r.h * 0.62, 0, r.y + r.h);
+      bounce.addColorStop(0, rgba(c.accent, 0));
+      bounce.addColorStop(1, rgba(c.accent, 0.14));
+      ctx.fillStyle = bounce;
+      ctx.fillRect(r.x, r.y + r.h * 0.62, r.w, r.h * 0.38);
+
+      // Top meniscus catchlight.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.fillRect(r.x, r.y, r.w, Math.max(1, Math.round(r.h * 0.024)));
+
+      // Diagonal Fresnel rim around the clipped perimeter.
+      const rim = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
+      rim.addColorStop(0, 'rgba(255, 255, 255, 0.62)');
+      rim.addColorStop(0.3, 'rgba(255, 255, 255, 0.16)');
+      rim.addColorStop(0.68, rgba(c.accent, 0.28));
+      rim.addColorStop(1, 'rgba(255, 255, 255, 0.46)');
+      panelPath(ctx, bar, r);
+      ctx.lineWidth = Math.max(1.5, Math.round(r.h * 0.05));
+      ctx.strokeStyle = rim;
+      ctx.stroke();
+      ctx.restore();
     } else {
       // gradient and glass both grade top-to-bottom; glass just sits lighter
       const top = bar.fill === 'glass' ? c.opacity * 0.96 : c.opacity;

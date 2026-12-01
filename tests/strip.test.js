@@ -36,6 +36,7 @@ describe('MeetStrip.normalize', () => {
     expect(R.normalize({ top: { shape: 'full' } }).top.shape).toBe('full');
     expect(R.normalize({ top: { shape: 'hexagon' } }).top.shape).toBe(R.DEFAULTS.top.shape);
     expect(R.normalize({ top: { fill: 'none' } }).top.fill).toBe('none');
+    expect(R.normalize({ top: { fill: 'liquid' } }).top.fill).toBe('liquid');
     expect(R.normalize({ top: { fill: 'plasma' } }).top.fill).toBe(R.DEFAULTS.top.fill);
     expect(R.normalize({ top: { font: 'mono' } }).top.font).toBe('mono');
     expect(R.normalize({ top: { font: 'comic' } }).top.font).toBe(R.DEFAULTS.top.font);
@@ -354,6 +355,17 @@ describe('MeetStrip.draw', () => {
     const cfg = R.normalize({});
     expect(() => R.draw(ctx, 1, 1, cfg, null, 0)).not.toThrow();
     expect(() => R.draw(ctx, 4000, 3000, cfg, null, 123456)).not.toThrow();
+  });
+
+  it('draws liquid glass panels with optical sheen and Fresnel rim stroke', () => {
+    const strokes = [];
+    const ctx = Object.assign(makeCtx(), {
+      stroke: () => strokes.push('stroke'),
+    });
+    const cfg = R.normalize({ top: { fill: 'liquid', shape: 'pill' }, bottom: { enabled: false } });
+    R.draw(ctx, 640, 360, cfg, null, 0);
+    expect(rects(ctx).length).toBeGreaterThanOrEqual(3); // base + sheen + bounce + catchlight
+    expect(strokes).toHaveLength(1);
   });
 
   it('reports whether a config + logo has anything visible via hasContent', () => {

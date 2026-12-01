@@ -18,6 +18,13 @@ describe('templates', () => {
     }
   });
 
+  it('ships Liquid Glass and global broadcast/design templates', () => {
+    for (const id of ['liquid', 'liquid-frost', 'newsdesk', 'swiss', 'market', 'tokyo', 'monocle', 'nordic', 'sport']) {
+      expect(C.templateById(id), id).not.toBeNull();
+    }
+    expect(C.templateById('liquid').cfg.top.fill).toBe('liquid');
+  });
+
   it('every template survives normalize with its look intact', () => {
     for (const t of C.TEMPLATES) {
       const cfg = R.normalize(t.cfg);
@@ -25,6 +32,7 @@ describe('templates', () => {
       expect(cfg.color, t.id).toBe(t.cfg.color);
       expect(cfg.top.shape, t.id).toBe(t.cfg.top.shape);
       expect(cfg.top.fill, t.id).toBe(t.cfg.top.fill);
+      expect(cfg.bottom.fill, t.id).toBe(t.cfg.bottom.fill);
       expect(cfg.top.font, t.id).toBe(t.cfg.top.font);
       expect(cfg.bottom.font, t.id).toBe(t.cfg.bottom.font);
       expect(cfg.bottom.tracking, t.id).toBeCloseTo(t.cfg.bottom.tracking, 5);
