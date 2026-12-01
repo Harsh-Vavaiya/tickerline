@@ -41,36 +41,7 @@ describe('MeetStripQR', () => {
 
   it('renders a QR badge inside the bottom bar when qrUrl is set', () => {
     const rects = [];
-    const ctx = {
-      save: () => {},
-      restore: () => {},
-      beginPath: () => {},
-      rect: () => {},
-      clip: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
-      arcTo: () => {},
-      arc: () => {},
-      closePath: () => {},
-      stroke: () => {},
-      setLineDash: () => {},
-      createLinearGradient: () => ({ addColorStop: () => {} }),
-      fill: () => {},
-      fillRect: (...a) => rects.push(a),
-      fillText: () => {},
-      drawImage: () => {},
-      measureText: (t) => ({ width: t.length * 8 }),
-      set fillStyle(_) {},
-      set strokeStyle(_) {},
-      set lineWidth(_) {},
-      set globalAlpha(_) {},
-      set font(_) {},
-      set textBaseline(_) {},
-      set textAlign(_) {},
-      set shadowColor(_) {},
-      set shadowBlur(_) {},
-      set shadowOffsetY(_) {},
-    };
+    const ctx = makeCtx(rects);
     const cfg = R.normalize({
       top: { enabled: false },
       bottom: { enabled: true, items: ['Alex'], mode: 'static', heightPct: 12 },
@@ -79,4 +50,97 @@ describe('MeetStripQR', () => {
     R.draw(ctx, 1280, 720, cfg, null, 0);
     expect(rects.length).toBeGreaterThan(50);
   });
+
+  it('validates qrPos and falls back to bottom-right for unknown values', () => {
+    for (const p of R.QR_POSITIONS) {
+      expect(R.normalize({ qrPos: p }).qrPos).toBe(p);
+    }
+    expect(R.normalize({ qrPos: 'nowhere' }).qrPos).toBe('bottom-right');
+  });
+
+  it('places QR right beside centered text in bottom-text mode', () => {
+    const rects = [];
+    const texts = [];
+    const ctx = makeCtx(rects, texts);
+    const cfg = R.normalize({
+      top: { enabled: false },
+      bottom: { enabled: true, items: ['Alex'], mode: 'static', heightPct: 12, shape: 'full' },
+      qrUrl: 'https://cal.com/alex',
+      qrPos: 'bottom-text',
+    });
+    R.draw(ctx, 1280, 720, cfg, null, 0);
+    // Find the white QR pad fillRect (first fillRect after drawPanel's fill) or module rects
+    const textCall = texts[0]; // ['Alex', x, cy]
+    const firstQrMod = rects.find((r) => r[2] < 20 && r[3] < 20);
+    // QR sits immediately to the right of the centered text, not pinned near x=1280
+    expect(firstQrMod[0]).toBeGreaterThan(textCall[1]);
+    expect(firstQrMod[0]).toBeLessThan(900);
+  });
+
+  it('renders a larger floating QR card beside the strip in float-bottom-right mode', () => {
+    const rects = [];
+    const fills = [];
+    const ctx = makeCtx(rects, [], fills);
+    const cfg = R.normalize({
+      top: { enabled: false },
+      bottom: { enabled: true, items: ['Alex Rivera'], mode: 'scroll', heightPct: 11, shape: 'pill' },
+      qrUrl: 'https://cal.com/alex',
+      qrPos: 'float-bottom-right',
+    });
+    R.draw(ctx, 1280, 720, cfg, null, 0);
+    // Two panels drawn: the shrunk bottom pill and the floating QR card
+    expect(fills.length).toBeGreaterThanOrEqual(2);
+    // Module size inside the larger floating card (>100px) is bigger than inside the 79px bar
+    const firstQrMod = rects.find((r) => r[2] < 20 && r[3] < 20);
+    expect(firstQrMod[0]).toBeGreaterThan(1050);
+  });
+
+  it('places QR on the top bar when qrPos targets top', () => {
+    const rects = [];
+    const ctx = makeCtx(rects);
+    const cfg = R.normalize({
+      top: { enabled: true, items: ['Acme'], mode: 'static', heightPct: 12 },
+      bottom: { enabled: false },
+      qrUrl: 'https://cal.com/alex',
+      qrPos: 'top-left',
+    });
+    expect(R.hasContent(cfg, null)).toBe(true);
+    R.draw(ctx, 1280, 720, cfg, null, 0);
+    const firstQrMod = rects.find((r) => r[2] < 20 && r[3] < 20);
+    expect(firstQrMod[0]).toBeLessThan(150);
+    expect(firstQrMod[1]).toBeLessThan(150);
+  });
 });
+
+function makeCtx(rects, texts = [], fills = []) {
+  return {
+    save: () => {},
+    restore: () => {},
+    beginPath: () => {},
+    rect: () => {},
+    clip: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    arcTo: () => {},
+    arc: () => {},
+    closePath: () => {},
+    stroke: () => {},
+    setLineDash: () => {},
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    fill: () => fills.push('fill'),
+    fillRect: (...a) => rects.push(a),
+    fillText: (...a) => texts.push(a),
+    drawImage: () => {},
+    measureText: (t) => ({ width: t.length * 8 }),
+    set fillStyle(_) {},
+    set strokeStyle(_) {},
+    set lineWidth(_) {},
+    set globalAlpha(_) {},
+    set font(_) {},
+    set textBaseline(_) {},
+    set textAlign(_) {},
+    set shadowColor(_) {},
+    set shadowBlur(_) {},
+    set shadowOffsetY(_) {},
+  };
+}

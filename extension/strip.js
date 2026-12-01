@@ -24,6 +24,18 @@
   const MODES = ['static', 'rotate', 'scroll'];
   const SHAPES = ['full', 'pill'];
   const FILLS = ['solid', 'gradient', 'glass', 'liquid', 'none'];
+  const QR_POSITIONS = [
+    'bottom-right',
+    'bottom-left',
+    'bottom-text',
+    'top-right',
+    'top-left',
+    'top-text',
+    'float-bottom-right',
+    'float-bottom-left',
+    'float-top-right',
+    'float-top-left',
+  ];
 
   // System faces first, so this picks up SF on macOS and Segoe UI Variable on
   // Windows 11 rather than falling back to something generic.
@@ -84,6 +96,7 @@
     opacity: 0.58,
     unmirror: true,
     qrUrl: '',
+    qrPos: 'bottom-right',
     top: DEFAULT_TOP,
     bottom: DEFAULT_BOTTOM,
   });
@@ -162,6 +175,7 @@
       opacity: clamp(c.opacity ?? DEFAULTS.opacity, 0.1, 1),
       unmirror: c.unmirror !== undefined ? !!c.unmirror : DEFAULTS.unmirror,
       qrUrl: typeof c.qrUrl === 'string' ? c.qrUrl.trim().slice(0, 150) : DEFAULTS.qrUrl,
+      qrPos: pick(c.qrPos, QR_POSITIONS, DEFAULTS.qrPos),
       top: normalizeBar(c.top, DEFAULT_TOP, c.heightPct),
       bottom: normalizeBar(c.bottom, DEFAULT_BOTTOM, c.heightPct),
     };
@@ -242,15 +256,16 @@
     ctx.closePath();
   }
 
-  function panelPath(ctx, bar, r) {
-    if (bar.shape === 'pill') roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+  function panelPath(ctx, bar, r, radiusOverride) {
+    if (radiusOverride != null) roundRect(ctx, r.x, r.y, r.w, r.h, radiusOverride);
+    else if (bar.shape === 'pill') roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
     else roundRect(ctx, r.x, r.y, r.w, r.h, 0);
   }
 
-  function drawPanel(ctx, bar, c, r, edge) {
+  function drawPanel(ctx, bar, c, r, edge, radiusOverride) {
     if (bar.fill === 'none') return;
     ctx.save();
-    panelPath(ctx, bar, r);
+    panelPath(ctx, bar, r, radiusOverride);
 
     if (bar.fill === 'solid') {
       ctx.globalAlpha = c.opacity;
@@ -292,7 +307,7 @@
       rim.addColorStop(0.3, 'rgba(255, 255, 255, 0.16)');
       rim.addColorStop(0.68, rgba(c.accent, 0.28));
       rim.addColorStop(1, 'rgba(255, 255, 255, 0.46)');
-      panelPath(ctx, bar, r);
+      panelPath(ctx, bar, r, radiusOverride);
       ctx.lineWidth = Math.max(1.5, Math.round(r.h * 0.05));
       ctx.strokeStyle = rim;
       ctx.stroke();
@@ -389,21 +404,94 @@
     return { w: lw, h: (logo.height * lw) / logo.width };
   }
 
-  function qrBox(bar, r, qrUrl) {
-    if (!qrUrl || !root.MeetStripQR || r.h < 18) return null;
+  function resolveQrLayout(bar, r, w, h, qrUrl, qrPos, isTopBar) {
+    const pos = qrPos || DEFAULTS.qrPos;
+    const isTopTarget = pos.includes('top');
+    if (isTopBar !== isTopTarget) return { barRect: r, qbox: null };
+    if (!qrUrl || !root.MeetStripQR || r.h < 18) return { barRect: r, qbox: null };
     const qr = root.MeetStripQR.encode(qrUrl);
-    if (!qr) return null;
+    if (!qr) return { barRect: r, qbox: null };
+
+    if (pos.startsWith('float-')) {
+      const isLeft = pos.endsWith('-left');
+      const cardSize = Math.round(Math.min(h * 0.22, Math.max(r.h * 1.42, h * 0.14)));
+      if (cardSize < 24 || cardSize > w * 0.35) return { barRect: r, qbox: null };
+      const gap = Math.max(6, Math.round(h * 0.015));
+      const margin = bar.shape === 'pill' ? Math.max(gap, Math.round(Math.min(r.h * 0.18, w * 0.04))) : gap;
+      const cardY = clamp(isTopBar ? r.y : r.y + r.h - cardSize, 0, Math.max(0, h - cardSize));
+      const nr = Object.assign({}, r);
+      let cardX;
+      if (isLeft) {
+        if (nr.x >= cardSize + gap + margin) {
+          cardX = nr.x - gap - cardSize;
+        } else {
+          cardX = margin;
+          const nextX = Math.max(nr.x, cardX + cardSize + gap);
+          nr.w = Math.max(0, nr.x + nr.w - nextX);
+          nr.x = nextX;
+        }
+      } else {
+        if (nr.x + nr.w + gap + cardSize <= w - margin) {
+          cardX = nr.x + nr.w + gap;
+        } else {
+          cardX = Math.max(0, w - margin - cardSize);
+          nr.w = Math.max(0, cardX - gap - nr.x);
+        }
+      }
+      if (nr.w < 20) return { barRect: r, qbox: null };
+      const cpad = Math.max(4, Math.round(cardSize * 0.1));
+      const card = { x: cardX, y: cardY, w: cardSize, h: cardSize, radius: Math.round(cardSize * 0.16) };
+      return {
+        barRect: nr,
+        qbox: {
+          qr,
+          size: cardSize - cpad * 2,
+          pad: cpad,
+          x: card.x + cpad,
+          y: card.y + cpad,
+          usedLeft: 0,
+          usedRight: 0,
+          inlineText: false,
+          card,
+        },
+      };
+    }
+
     const pad = Math.max(2, Math.round(r.h * 0.09));
     const size = r.h - pad * 2;
-    if (size < 14 || size > r.w * 0.35) return null;
-    const rightInset = bar.shape === 'pill' ? Math.max(pad, Math.round(r.h * 0.22)) : pad;
+    if (size < 14 || size > r.w * 0.35) return { barRect: r, qbox: null };
+    const edgeInset = bar.shape === 'pill' ? Math.max(pad, Math.round(r.h * 0.22)) : pad;
+    if (pos.endsWith('-left')) {
+      return {
+        barRect: r,
+        qbox: {
+          qr,
+          size,
+          pad,
+          x: r.x + edgeInset,
+          y: r.y + pad,
+          usedLeft: edgeInset + size + pad,
+          usedRight: 0,
+          inlineText: false,
+          card: null,
+        },
+      };
+    }
+    const rightX = r.x + r.w - edgeInset - size;
+    const rightUsed = edgeInset + size + pad;
     return {
-      qr,
-      size,
-      pad,
-      x: r.x + r.w - rightInset - size,
-      y: r.y + pad,
-      usedRight: rightInset + size + pad,
+      barRect: r,
+      qbox: {
+        qr,
+        size,
+        pad,
+        x: rightX,
+        y: r.y + pad,
+        usedLeft: 0,
+        usedRight: pos.endsWith('-text') && bar.mode !== 'scroll' ? 0 : rightUsed,
+        inlineText: pos.endsWith('-text') && bar.mode !== 'scroll',
+        card: null,
+      },
     };
   }
 
@@ -427,6 +515,12 @@
       }
     }
     ctx.restore();
+  }
+
+  function drawQrChrome(ctx, bar, c, qbox, edge) {
+    if (!qbox) return;
+    if (qbox.card) drawPanel(ctx, bar, c, qbox.card, edge, qbox.card.radius);
+    if (!qbox.inlineText) drawQR(ctx, qbox);
   }
 
   function drawMarquee(ctx, bar, c, r, nowMs) {
@@ -458,8 +552,10 @@
 
   function drawFixed(ctx, bar, c, r, nowMs, logo, qbox) {
     const pad = Math.max(2, Math.round(r.h * 0.22));
-    const rightReserved = qbox ? qbox.usedRight : 0;
-    const availW = r.w - rightReserved;
+    const leftReserved = qbox && qbox.usedLeft ? qbox.usedLeft : 0;
+    const rightReserved = qbox && qbox.usedRight ? qbox.usedRight : 0;
+    const availX = r.x + leftReserved;
+    const availW = r.w - leftReserved - rightReserved;
     const innerW = availW - pad * 2;
     if (innerW <= 0) return;
     const startPx = Math.round(r.h * 0.42);
@@ -476,10 +572,13 @@
     // only reserve the gap when the logo and text are actually side by side,
     // otherwise a logo on its own would sit off centre
     const gap = lw && text ? Math.round(pad * 0.9) : 0;
+    const inlineQr = !!(qbox && qbox.inlineText);
+    const qrW = inlineQr ? qbox.size : 0;
+    const qrGap = inlineQr && (lw || text) ? Math.round(pad * 0.9) : 0;
     let tw = 0;
     let px = startPx;
     if (text) {
-      const fit = fitFont(ctx, bar, text, innerW - lw - gap, startPx, minPx);
+      const fit = fitFont(ctx, bar, text, innerW - lw - gap - qrW - qrGap, startPx, minPx);
       tw = fit.width;
       px = fit.px;
     }
@@ -487,26 +586,32 @@
     ctx.save();
     panelPath(ctx, bar, r);
     ctx.clip();
-    let x = r.x + (availW - (lw + gap + tw)) / 2;
+    let x = availX + (availW - (lw + gap + tw + qrGap + qrW)) / 2;
     const cy = r.y + r.h / 2;
     if (lw) {
       ctx.drawImage(logo, x, cy - lh / 2, lw, lh);
       x += lw + gap;
     }
-    if (text) drawText(ctx, bar, c, text, x, cy, px);
+    if (text) {
+      drawText(ctx, bar, c, text, x, cy, px);
+      x += tw;
+    }
+    if (inlineQr) {
+      drawQR(ctx, { qr: qbox.qr, x: x + qrGap, y: r.y + qbox.pad, size: qrW });
+    }
     ctx.restore();
   }
 
-  function drawOneBar(ctx, bar, c, w, h, nowMs, logo, edge, qrUrl) {
+  function drawOneBar(ctx, bar, c, w, h, nowMs, logo, edge, qrUrl, qrPos) {
     if (!bar.enabled) return;
     const hasLogo = !!(logo && logo.width && logo.height);
-    const r = barRect(bar, w, h);
-    if (r.w < 1 || r.h < 1) return;
-    const qbox = qrBox(bar, r, qrUrl);
+    const rawRect = barRect(bar, w, h);
+    if (rawRect.w < 1 || rawRect.h < 1) return;
+    const { barRect: r, qbox } = resolveQrLayout(bar, rawRect, w, h, qrUrl, qrPos, edge === 'bottom');
     // a bar with only a logo or QR is valid; a bar with none is not
     if (!bar.items.length && !hasLogo && !qbox) return;
     drawPanel(ctx, bar, c, r, edge);
-    if (qbox) drawQR(ctx, qbox);
+    drawQrChrome(ctx, bar, c, qbox, edge);
 
     if (bar.mode !== 'scroll') {
       drawFixed(ctx, bar, c, r, nowMs, logo, qbox);
@@ -517,23 +622,26 @@
     // bar and scroll the items through whatever width is left.
     const pad = Math.max(2, Math.round(r.h * 0.22));
     const box = logoSize(logo, r, pad);
-    const usedLeft = box ? pad + box.w + pad : 0;
+    const qrLeft = qbox && qbox.usedLeft ? qbox.usedLeft : 0;
+    const logoLeft = box ? (qrLeft ? qrLeft : pad) : 0;
+    const usedLeft = box ? logoLeft + box.w + pad : qrLeft;
     const usedRight = qbox ? qbox.usedRight : 0;
     if (box) {
       ctx.save();
       panelPath(ctx, bar, r);
       ctx.clip();
-      ctx.drawImage(logo, r.x + pad, r.y + (r.h - box.h) / 2, box.w, box.h);
+      ctx.drawImage(logo, r.x + logoLeft, r.y + (r.h - box.h) / 2, box.w, box.h);
       ctx.restore();
     }
     const remW = r.w - usedLeft - usedRight;
     if (remW > 1) drawMarquee(ctx, bar, c, { x: r.x + usedLeft, y: r.y, w: remW, h: r.h }, nowMs);
   }
 
-  function barHasContent(bar, logo, qrUrl) {
+  function barHasContent(bar, logo, qrUrl, qrPos, isTopBar) {
     if (!bar || !bar.enabled) return false;
     const hasLogo = !!(logo && logo.width && logo.height);
-    const hasQr = !!(qrUrl && root.MeetStripQR && root.MeetStripQR.encode(qrUrl));
+    const isTopTarget = (qrPos || DEFAULTS.qrPos).includes('top');
+    const hasQr = isTopBar === isTopTarget && !!(qrUrl && root.MeetStripQR && root.MeetStripQR.encode(qrUrl));
     return bar.items.length > 0 || hasLogo || hasQr;
   }
 
@@ -542,7 +650,8 @@
     return !!(
       cfg &&
       cfg.enabled &&
-      (barHasContent(cfg.top, logo, '') || barHasContent(cfg.bottom, null, cfg.qrUrl))
+      (barHasContent(cfg.top, logo, cfg.qrUrl, cfg.qrPos, true) ||
+        barHasContent(cfg.bottom, null, cfg.qrUrl, cfg.qrPos, false))
     );
   }
 
@@ -570,8 +679,8 @@
       return;
     }
     ctx.save();
-    drawOneBar(ctx, c.top, c, w, h, nowMs, logo, 'bottom', '');
-    drawOneBar(ctx, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl);
+    drawOneBar(ctx, c.top, c, w, h, nowMs, logo, 'bottom', c.qrUrl, c.qrPos);
+    drawOneBar(ctx, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl, c.qrPos);
     ctx.restore();
     if (opts && opts.guides) drawGuides(ctx, w, h);
   }
@@ -594,14 +703,14 @@
     return slot;
   }
 
-  function barStyleKey(bar, c, w, h, logoKey, idx, qrUrl) {
+  function barStyleKey(bar, c, w, h, logoKey, idx, qrUrl, qrPos) {
     return [
       w, h,
       c.color, c.textColor, c.accent, c.opacity,
       bar.mode, bar.shape, bar.fill, bar.font, bar.weight,
       bar.tracking, bar.uppercase ? 1 : 0, bar.shadow ? 1 : 0, bar.divider ? 1 : 0,
       bar.xPct, bar.yPct, bar.widthPct, bar.heightPct,
-      idx, logoKey, qrUrl || '',
+      idx, logoKey, qrUrl || '', qrPos || '',
       bar.items.join('\u0001'),
     ].join('|');
   }
@@ -630,26 +739,32 @@
       return id;
     }
 
-    function drawBarCached(ctx, slot, bar, c, w, h, nowMs, logo, edge, qrUrl) {
-      if (!barHasContent(bar, logo, qrUrl)) return;
-      const r = barRect(bar, w, h);
-      if (r.w < 1 || r.h < 1) return;
+    function drawBarCached(ctx, slot, bar, c, w, h, nowMs, logo, edge, qrUrl, qrPos) {
+      const isTopBar = edge === 'bottom';
+      if (!barHasContent(bar, logo, qrUrl, qrPos, isTopBar)) return;
+      const rawRect = barRect(bar, w, h);
+      if (rawRect.w < 1 || rawRect.h < 1) return;
+      const { barRect: r, qbox } = resolveQrLayout(bar, rawRect, w, h, qrUrl, qrPos, isTopBar);
 
-      const ox = Math.floor(r.x);
-      const oy = Math.floor(r.y);
-      const sw = Math.max(1, Math.ceil(r.x + r.w) - ox);
-      const sh = Math.max(1, Math.ceil(r.y + r.h) - oy);
+      const minX = qbox && qbox.card ? Math.min(r.x, qbox.card.x) : r.x;
+      const minY = qbox && qbox.card ? Math.min(r.y, qbox.card.y) : r.y;
+      const maxX = qbox && qbox.card ? Math.max(r.x + r.w, qbox.card.x + qbox.card.w) : r.x + r.w;
+      const maxY = qbox && qbox.card ? Math.max(r.y + r.h, qbox.card.y + qbox.card.h) : r.y + r.h;
+      const ox = Math.floor(minX);
+      const oy = Math.floor(minY);
+      const sw = Math.max(1, Math.ceil(maxX) - ox);
+      const sh = Math.max(1, Math.ceil(maxY) - oy);
       const lKey = idForLogo(logo);
 
       if (bar.mode !== 'scroll') {
         const idx = rotateIndex(bar, nowMs);
-        const key = barStyleKey(bar, c, w, h, lKey, idx, qrUrl);
+        const key = barStyleKey(bar, c, w, h, lKey, idx, qrUrl, qrPos);
         const panel = ensureSurface(slot.panel, sw, sh);
         if (panel.key !== key) {
           panel.ctx.setTransform(1, 0, 0, 1, 0, 0);
           panel.ctx.clearRect(0, 0, sw, sh);
           panel.ctx.translate(-ox, -oy);
-          drawOneBar(panel.ctx, bar, c, w, h, nowMs, logo, edge, qrUrl);
+          drawOneBar(panel.ctx, bar, c, w, h, nowMs, logo, edge, qrUrl, qrPos);
           panel.key = key;
         }
         ctx.drawImage(panel.canvas, ox, oy);
@@ -657,30 +772,32 @@
       }
 
       // Scroll mode: cache panel + pinned logo + QR separately from the scrolling text sprite.
-      const panelKey = barStyleKey(bar, c, w, h, lKey, 'scroll-panel', qrUrl);
+      const panelKey = barStyleKey(bar, c, w, h, lKey, 'scroll-panel', qrUrl, qrPos);
       const panel = ensureSurface(slot.panel, sw, sh);
       const pad = Math.max(2, Math.round(r.h * 0.22));
       const box = lKey ? logoSize(logo, r, pad) : null;
-      const qbox = qrBox(bar, r, qrUrl);
       if (panel.key !== panelKey) {
         panel.ctx.setTransform(1, 0, 0, 1, 0, 0);
         panel.ctx.clearRect(0, 0, sw, sh);
         panel.ctx.translate(-ox, -oy);
         drawPanel(panel.ctx, bar, c, r, edge);
         if (box) {
+          const qrLeft = qbox && qbox.usedLeft ? qbox.usedLeft : 0;
+          const logoLeft = qrLeft || pad;
           panel.ctx.save();
           panelPath(panel.ctx, bar, r);
           panel.ctx.clip();
-          panel.ctx.drawImage(logo, r.x + pad, r.y + (r.h - box.h) / 2, box.w, box.h);
+          panel.ctx.drawImage(logo, r.x + logoLeft, r.y + (r.h - box.h) / 2, box.w, box.h);
           panel.ctx.restore();
         }
-        if (qbox) drawQR(panel.ctx, qbox);
+        drawQrChrome(panel.ctx, bar, c, qbox, edge);
         panel.key = panelKey;
       }
       ctx.drawImage(panel.canvas, ox, oy);
 
       if (!bar.items.length) return;
-      const usedLeft = box ? pad + box.w + pad : 0;
+      const qrLeft = qbox && qbox.usedLeft ? qbox.usedLeft : 0;
+      const usedLeft = box ? (qrLeft || pad) + box.w + pad : qrLeft;
       const usedRight = qbox ? qbox.usedRight : 0;
       const mr = (usedLeft || usedRight)
         ? { x: r.x + usedLeft, y: r.y, w: r.w - usedLeft - usedRight, h: r.h }
@@ -702,17 +819,19 @@
         return;
       }
 
+      const barOy = Math.floor(r.y);
+      const barSh = Math.max(1, Math.ceil(r.y + r.h) - barOy);
       const spriteKey = [
-        sh, px, (r.y - oy).toFixed(2), mr.h.toFixed(2), c.textColor,
+        barSh, px, (r.y - barOy).toFixed(2), mr.h.toFixed(2), c.textColor,
         bar.font, bar.weight, bar.tracking, bar.uppercase ? 1 : 0, bar.shadow ? 1 : 0,
         text,
       ].join('|');
       const spriteW = Math.ceil(tw);
-      const sprite = ensureSurface(slot.sprite, spriteW, sh);
+      const sprite = ensureSurface(slot.sprite, spriteW, barSh);
       if (sprite.key !== spriteKey) {
         sprite.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        sprite.ctx.clearRect(0, 0, spriteW, sh);
-        const cy = (r.y - oy) + mr.h / 2;
+        sprite.ctx.clearRect(0, 0, spriteW, barSh);
+        const cy = (r.y - barOy) + mr.h / 2;
         // Draw at -tw and 0 so shadowBlur/overhangs at the wrap seam stay continuous.
         drawText(sprite.ctx, bar, c, text, -tw, cy, px);
         drawText(sprite.ctx, bar, c, text, 0, cy, px);
@@ -728,7 +847,7 @@
       let first = clipBox.x + clipBox.w - offset;
       first -= Math.ceil((first - clipBox.x) / tw) * tw;
       for (let x = first; x < clipBox.x + clipBox.w; x += tw) {
-        ctx.drawImage(sprite.canvas, 0, 0, tw, sh, x, oy, tw, sh);
+        ctx.drawImage(sprite.canvas, 0, 0, tw, barSh, x, barOy, tw, barSh);
       }
       ctx.restore();
     }
@@ -745,8 +864,8 @@
           return;
         }
         ctx.save();
-        drawBarCached(ctx, slots.top, c.top, c, w, h, nowMs, logo, 'bottom', '');
-        drawBarCached(ctx, slots.bottom, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl);
+        drawBarCached(ctx, slots.top, c.top, c, w, h, nowMs, logo, 'bottom', c.qrUrl, c.qrPos);
+        drawBarCached(ctx, slots.bottom, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl, c.qrPos);
         ctx.restore();
         if (opts && opts.guides) drawGuides(ctx, w, h);
       },
@@ -765,6 +884,7 @@
     SHAPES: SHAPES,
     FILLS: FILLS,
     FAMILIES: FAMILIES,
+    QR_POSITIONS: QR_POSITIONS,
     normalize: normalize,
     hasContent: hasContent,
     rotateIndex: rotateIndex,

@@ -20,7 +20,7 @@
     enabled: $('enabled'), stateLabel: $('stateLabel'), guides: $('guides'),
     color: $('color'), textColor: $('textColor'), accent: $('accent'),
     opacity: $('opacity'), opacityVal: $('opacityVal'),
-    unmirror: $('unmirror'), qrUrl: $('qrUrl'),
+    unmirror: $('unmirror'), qrUrl: $('qrUrl'), qrPos: $('qrPos'),
     templateList: $('templateList'), templateSwatches: $('templateSwatches'), templateNote: $('templateNote'),
     pickLogo: $('pickLogo'), logoFile: $('logoFile'), logoThumb: $('logoThumb'), clearLogo: $('clearLogo'),
     profileList: $('profileList'), profileName: $('profileName'), saveProfile: $('saveProfile'), deleteProfile: $('deleteProfile'),
@@ -85,6 +85,7 @@
     el.opacityVal.textContent = Math.round(state.opacity * 100) + '%';
     el.unmirror.checked = state.unmirror;
     if (el.qrUrl) el.qrUrl.value = state.qrUrl || '';
+    if (el.qrPos) el.qrPos.value = state.qrPos || 'bottom-right';
     for (const name of BARS) {
       const bar = state[name];
       const f = el[name];
@@ -144,6 +145,7 @@
       opacity: Number(el.opacity.value) / 100,
       unmirror: el.unmirror.checked,
       qrUrl: el.qrUrl ? el.qrUrl.value : '',
+      qrPos: el.qrPos ? el.qrPos.value : 'bottom-right',
       top: readBar('top'),
       bottom: readBar('bottom'),
     });
@@ -549,7 +551,7 @@
       previewVer += 1;
       save(e && e.type === 'change');
     };
-    const simple = ['enabled', 'color', 'textColor', 'accent', 'opacity', 'unmirror', 'qrUrl'];
+    const simple = ['enabled', 'color', 'textColor', 'accent', 'opacity', 'unmirror', 'qrUrl', 'qrPos'];
     for (const k of simple) {
       el[k].addEventListener('input', onChange);
       el[k].addEventListener('change', onChange);
