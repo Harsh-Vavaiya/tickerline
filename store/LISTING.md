@@ -108,9 +108,10 @@ KNOWN LIMITS, UP FRONT
 Tickerline is not affiliated with or endorsed by Google. Google Meet is a
 trademark of Google LLC.
 
-Free, with no account, no trial and nothing to upgrade to. If it saves you
-repeating your details on a call, you can buy me a coffee:
-https://buymeacoffee.com/hrpatelishd
+The core strip and 4 classic looks are free with no account required. Optional
+Pro and Team licenses unlock Liquid Glass, all 15 looks, custom logos, QR
+badges, saved profiles, and Brand Kits (verified 100% offline with zero network
+requests). Support the project: https://buymeacoffee.com/hrpatelishd
 
 Questions or problems: harshvavaiya+tickerline@gmail.com
 Source and issue tracker: https://github.com/Harsh-Vavaiya/tickerline
