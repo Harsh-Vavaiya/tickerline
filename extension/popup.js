@@ -225,7 +225,28 @@
     if (!state.logo) return;
     try {
       const blob = await (await fetch(state.logo)).blob();
-      logoBmp = await createImageBitmap(blob);
+      if (blob.type !== 'image/svg+xml') {
+        try {
+          logoBmp = await createImageBitmap(blob);
+          return;
+        } catch (e) {}
+      }
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const nw = img.naturalWidth || 320;
+        const nh = img.naturalHeight || 160;
+        const scale = Math.min(1, 160 / nh, 640 / nw);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(nw * scale));
+        c.height = Math.max(1, Math.round(nh * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        logoBmp = await createImageBitmap(c);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     } catch (e) {
       console.warn('logo decode failed', e);
     }
@@ -363,22 +384,53 @@
     status(`Applied "${tpl.name}".`);
   }
 
+  function syncProTag(container, show) {
+    if (!container) return;
+    let tag = container.querySelector(':scope > .pro-tag');
+    if (show && !tag) {
+      tag = document.createElement('span');
+      tag.className = 'pro-tag';
+      tag.textContent = 'PRO';
+      container.appendChild(tag);
+    } else if (!show && tag) {
+      tag.remove();
+    }
+  }
+
   function renderProLocks() {
-    if (!el.templateSwatches) return;
-    const locked = L && L.PRO_ENFORCED && !L.isProActive(licenseRes);
-    for (const btn of el.templateSwatches.querySelectorAll('.tpl-card')) {
-      const id = btn.dataset.tpl;
-      const isProTpl = locked && !hasTpl(id);
-      btn.classList.toggle('is-locked', isProTpl);
-      let tag = btn.querySelector('.pro-tag');
-      if (isProTpl && !tag) {
-        tag = document.createElement('span');
-        tag.className = 'pro-tag';
-        tag.textContent = 'PRO';
-        btn.appendChild(tag);
-      } else if (!isProTpl && tag) {
-        tag.remove();
+    const locked = !!(L && L.PRO_ENFORCED && !L.isProActive(licenseRes));
+    if (el.templateSwatches) {
+      for (const btn of el.templateSwatches.querySelectorAll('.tpl-card')) {
+        const id = btn.dataset.tpl;
+        const isProTpl = locked && !hasTpl(id);
+        btn.classList.toggle('is-locked', isProTpl);
+        syncProTag(btn, isProTpl);
       }
+    }
+    if (el.templateList) {
+      for (const opt of el.templateList.options) {
+        if (!opt.value) continue;
+        const tpl = C.templateById(opt.value);
+        if (tpl) opt.textContent = locked && !hasTpl(opt.value) ? `${tpl.name} (PRO)` : tpl.name;
+      }
+    }
+    for (const b of BARS) {
+      const fillSel = el[b] && el[b].fill;
+      const liqOpt = fillSel && fillSel.querySelector('option[value="liquid"]');
+      if (liqOpt) liqOpt.textContent = locked && !hasPro('liquid_fill') ? 'Liquid Glass (PRO)' : 'Liquid Glass';
+    }
+    if (el.pickLogo) {
+      el.pickLogo.textContent = locked && !hasPro('logo') ? 'Choose logo (PRO)' : 'Choose logo';
+    }
+    if (el.qrUrl && el.qrUrl.previousElementSibling) {
+      el.qrUrl.previousElementSibling.textContent =
+        locked && !hasPro('qr')
+          ? 'QR badge link (PRO — booking or site)'
+          : 'QR badge link (optional — booking or site)';
+    }
+    const profilesHeading = el.profileList && el.profileList.closest('section') && el.profileList.closest('section').querySelector('h2');
+    if (profilesHeading) {
+      profilesHeading.textContent = locked && !hasPro('profiles') ? 'Profiles & Brand Kit (PRO)' : 'Profiles & Brand Kit';
     }
   }
 
@@ -553,36 +605,51 @@
     const saved = (await chrome.storage.local.get(L.STORAGE_KEY))[L.STORAGE_KEY];
     if (saved && el.licenseKey) el.licenseKey.value = saved;
 
-    const refresh = async (token) => {
+    const refresh = async (token, persistOnDowngrade = false) => {
       if (!token) {
         licenseRes = null;
         el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier — Upgrade to Pro' : 'Pro & Team unlocked (Beta)';
         el.licenseStatus.textContent = 'Verified offline — zero network requests.';
-        renderProLocks();
-        return;
-      }
-      const res = await L.verifyToken(token);
-      licenseRes = res;
-      if (res.valid) {
-        const tierLabel = res.tier === 'team' ? `Team (${res.seats || 1} seats)` : 'Pro';
-        el.licenseSummary.textContent = `${tierLabel} active`;
-        el.licenseStatus.textContent = res.email ? `Licensed to ${res.email}` : 'License verified offline.';
-      } else if (res.reason === 'unconfigured') {
-        el.licenseSummary.textContent = 'Pro & Team unlocked (Beta)';
-        el.licenseStatus.textContent = 'Offline key verifier ready; beta unlocked.';
       } else {
-        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier (Invalid key)' : 'Pro & Team unlocked (Beta)';
-        el.licenseStatus.textContent = `License not active (${res.reason}).`;
+        const res = await L.verifyToken(token);
+        licenseRes = res;
+        if (res.valid) {
+          const tierLabel = res.tier === 'team' ? `Team (${res.seats || 1} seats)` : 'Pro';
+          el.licenseSummary.textContent = `${tierLabel} active`;
+          el.licenseStatus.textContent = res.email ? `Licensed to ${res.email}` : 'License verified offline.';
+        } else if (res.reason === 'unconfigured') {
+          el.licenseSummary.textContent = 'Pro & Team unlocked (Beta)';
+          el.licenseStatus.textContent = 'Offline key verifier ready; beta unlocked.';
+        } else {
+          el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier (Invalid key)' : 'Pro & Team unlocked (Beta)';
+          el.licenseStatus.textContent = `License not active (${res.reason}).`;
+        }
       }
       renderProLocks();
+      if (state && L && typeof L.sanitizeForTier === 'function') {
+        const sanitized = L.sanitizeForTier(state, licenseRes);
+        const changed =
+          sanitized !== state &&
+          (sanitized.qrUrl !== state.qrUrl ||
+            sanitized.logo !== state.logo ||
+            sanitized.top.fill !== state.top.fill ||
+            sanitized.bottom.fill !== state.bottom.fill);
+        if (changed) {
+          state = sanitized;
+          fillForm();
+          await loadLogoBitmap();
+          previewVer += 1;
+          if (persistOnDowngrade) save(true);
+        }
+      }
     };
-    await refresh(saved);
+    await refresh(saved, false);
 
     if (el.activateLicense) {
       el.activateLicense.addEventListener('click', async () => {
         const token = (el.licenseKey.value || '').trim();
         await chrome.storage.local.set({ [L.STORAGE_KEY]: token });
-        await refresh(token);
+        await refresh(token, true);
       });
     }
   }

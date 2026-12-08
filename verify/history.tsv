@@ -14,3 +14,7 @@ ts	id	event	commit	hash	note	result
 2026-12-08T06:09:54Z	entitlement-model	run	a733b2d	785cc0e935d2bb04	exit 0, 0.2 s	holds
 2026-12-08T06:09:55Z	entitlement-model	sync	a733b2d	785cc0e935d2bb04	CSS touch target min-height 44px, link contrast #7eb0ff, and shortened claim copy only; pure logic untouched	holds
 2026-12-08T06:09:55Z	suite-contracts	run	a733b2d	b2404e9d4b9c75a6	exit 0, 1.8 s	holds
+2026-12-08T06:23:24Z	entitlement-model	run	b328eaf	42f01b0bee7dafb7	exit 0, 0.2 s	holds
+2026-12-08T06:23:25Z	entitlement-model	sync	b328eaf	42f01b0bee7dafb7	Added cross-revocation linking, next_billing_date support, GET /claim PII check, HTML 429, and subscription.cancelled period-end behavior	holds
+2026-12-08T06:23:25Z	suite-contracts	run	b328eaf	9176198fb7eea9fe	exit 0, 1.7 s	holds
+2026-12-08T06:23:27Z	suite-contracts	sync	b328eaf	9176198fb7eea9fe	Updated inject.js WeakMap wrapper + frame close order + popup.js SVG/tier sync; all 127 Vitest tests pass	holds

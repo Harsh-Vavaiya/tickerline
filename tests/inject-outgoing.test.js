@@ -135,6 +135,9 @@ describe('outgoing peer-connection hooks', () => {
     const sent = await sender.replaceTrack(camera);
     expect(sent).not.toBe(camera);
     expect(sent.__meetStripWrapped).toBe(true);
+    await sender.replaceTrack(null);
+    const rewrapped = await sender.replaceTrack(camera);
+    expect(rewrapped).toBe(sent);
   });
 
   it('does not wrap when addTransceiver is called with a kind string', () => {

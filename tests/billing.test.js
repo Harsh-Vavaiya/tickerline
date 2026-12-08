@@ -424,16 +424,16 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
     const env = makeEnv();
 
-    // 1. Cancelled subscription must stay revoked even if a late payment.succeeded arrives
-    const cancelBody = JSON.stringify({
-      type: 'subscription.cancelled',
+    // 1. Expired subscription must stay revoked even if a late payment.succeeded arrives
+    const expireBody = JSON.stringify({
+      type: 'subscription.expired',
       data: { subscription_id: 'sub_rev_1' },
     });
     await handle(
       new Request('https://pay.test/webhooks/dodo', {
         method: 'POST',
-        headers: makeSignedWebhookHeaders(cancelBody, webhookSecret, 'msg_sub_cancel', nowSec),
-        body: cancelBody,
+        headers: makeSignedWebhookHeaders(expireBody, webhookSecret, 'msg_sub_expire', nowSec),
+        body: expireBody,
       }),
       env,
     );
@@ -543,5 +543,114 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
       env,
     );
     expect(badIdRes.status).toBe(400);
+  });
+
+  it('cross-revokes linked ord:/sub: records, reads next_billing_date without double-email, blocks PII leak on GET /claim, and renders HTML 429', async () => {
+    const emailCalls = [];
+    const fetchMock = async (url) => {
+      if (url === 'https://api.resend.com/emails') {
+        emailCalls.push(url);
+        return new Response('{}', { status: 200 });
+      }
+      if (url.endsWith('/payments/pay_victim_ok')) {
+        return new Response(
+          JSON.stringify({
+            payment_id: 'pay_victim_ok',
+            status: 'succeeded',
+            customer: { email: 'victim@acme.com', name: 'Victim' },
+            billing: { street: '742 Evergreen', city: 'Springfield', state: 'OR', zipcode: '97477', country: 'US' },
+            product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
+    const env = makeEnv();
+
+    // F1: payment.succeeded links pay_1 <-> sub_1; revoking ONLY sub_1 blocks POST /claim for pay_1 (and vice versa)
+    const p1 = JSON.stringify({
+      type: 'payment.succeeded',
+      data: { payment_id: 'pay_x1', subscription_id: 'sub_x1', status: 'succeeded', customer: { email: 'a@b.com' }, product_id: 'pdt_pro_yr' },
+    });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(p1, webhookSecret, 'fx1', nowSec), body: p1 }), env);
+    // F3: subscription.active immediately follows with next_billing_date 100d out -> updates exp WITHOUT duplicate welcome email
+    const nextBilling = new Date((nowSec + 86400 * 100) * 1000).toISOString();
+    const s1 = JSON.stringify({
+      type: 'subscription.active',
+      data: { payment_id: 'pay_x1', subscription_id: 'sub_x1', status: 'active', next_billing_date: nextBilling, customer: { email: 'a@b.com' }, product_id: 'pdt_pro_yr' },
+    });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(s1, webhookSecret, 'fx2', nowSec), body: s1 }), env);
+    expect(emailCalls).toHaveLength(1);
+
+    const claimedExp = await (await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '8.8.8.1' }, body: JSON.stringify({ order_id: 'sub_x1', email: 'a@b.com' }) }),
+      env,
+    )).json();
+    expect(claimedExp.exp).toBe(Date.parse(nextBilling) + 3 * 86400 * 1000);
+
+    // F8: subscription.cancelled keeps paid period claimable until subscription.expired
+    const canc = JSON.stringify({ type: 'subscription.cancelled', data: { subscription_id: 'sub_x1' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(canc, webhookSecret, 'fx3', nowSec), body: canc }), env);
+    const stillClaimable = await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '8.8.8.2' }, body: JSON.stringify({ order_id: 'pay_x1', email: 'a@b.com' }) }),
+      env,
+    );
+    expect(stillClaimable.status).toBe(200);
+
+    // Expire sub_x1 WITHOUT payment_id -> must also block pay_x1 on POST /claim!
+    const exp1 = JSON.stringify({ type: 'subscription.expired', data: { subscription_id: 'sub_x1' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(exp1, webhookSecret, 'fx4', nowSec), body: exp1 }), env);
+    const blockedPay1 = await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '8.8.8.3' }, body: JSON.stringify({ order_id: 'pay_x1', email: 'a@b.com' }) }),
+      env,
+    );
+    expect(blockedPay1.status).toBe(403);
+
+    // F1 direction 2: refund ONLY pay_x2 -> must block sub_x2 on POST /claim
+    const p2 = JSON.stringify({
+      type: 'payment.succeeded',
+      data: { payment_id: 'pay_x2', subscription_id: 'sub_x2', status: 'succeeded', customer: { email: 'b@b.com' }, product_id: 'pdt_pro_yr' },
+    });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(p2, webhookSecret, 'fx5', nowSec), body: p2 }), env);
+    const ref2 = JSON.stringify({ type: 'refund.succeeded', data: { payment_id: 'pay_x2' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(ref2, webhookSecret, 'fx6', nowSec), body: ref2 }), env);
+    const blockedSub2 = await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '8.8.8.4' }, body: JSON.stringify({ order_id: 'sub_x2', email: 'b@b.com' }) }),
+      env,
+    );
+    expect(blockedSub2.status).toBe(403);
+
+    // F2: GET /claim?status=failed&payment_id=<succeeded payment> must NOT emit tl_prefill cookie
+    const leakTry = await handle(
+      new Request('https://pay.test/claim?status=failed&payment_id=pay_victim_ok', { method: 'GET', headers: { 'cf-connecting-ip': '8.8.8.5' } }),
+      env,
+    );
+    expect(leakTry.status).toBe(303);
+    expect(leakTry.headers.get('Set-Cookie')).toBeNull();
+
+    // F7: Browser HTML form submission hitting rate limit returns styled HTML 429, not raw JSON
+    for (let i = 0; i < 10; i++) {
+      await handle(
+        new Request('https://pay.test/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '8.8.8.6' },
+          body: 'order_id=pay_missing&email=x@y.com',
+        }),
+        env,
+      );
+    }
+    const html429 = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '8.8.8.6' },
+        body: 'order_id=pay_missing&email=x@y.com',
+      }),
+      env,
+    );
+    expect(html429.status).toBe(429);
+    expect(html429.headers.get('content-type')).toContain('text/html');
+    expect(await html429.text()).toContain('Back to Plans');
   });
 });

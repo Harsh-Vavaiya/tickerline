@@ -6,7 +6,7 @@ Serverless Cloudflare Worker that connects **Dodo Payments** checkouts and webho
 
 - **Standard Webhooks HMAC-SHA256 verification:** `POST /webhooks/dodo` validates `webhook-id`, `webhook-timestamp` (±300s window), and `webhook-signature`, with KV event deduplication (`wh:<id>`).
 - **Server-only entitlement mapping:** `PRODUCT_MAP_JSON` maps verified Dodo `product_id` values to `tier`, `seats`, and `days`. Client metadata and query strings cannot escalate tiers.
-- **Revocation on refund / chargeback / cancel:** `payment.refunded`, `refund.succeeded`, `dispute.opened`, `dispute.lost`, `subscription.cancelled`, `subscription.failed`, and `subscription.expired` mark orders revoked in KV.
+- **Revocation on refund / chargeback / expiry:** `payment.refunded`, `refund.succeeded`, `dispute.opened`, `dispute.lost`, `subscription.failed`, and `subscription.expired` mark linked orders and subscriptions revoked in KV (while `subscription.cancelled` cancels auto-renewal at period end so already-paid cycles stay active until `subscription.expired`).
 - **No spoofable success redirects:** `GET /claim` renders a form and `POST /claim` verifies both KV and Dodo's REST API (`DODO_API_KEY`) plus matching buyer `email`, protected by per-IP rate limiting in KV.
 - **Asymmetric offline tokens:** Only `TL_PRIV_KEY` (stored as a Cloudflare secret) can sign `TL1.` keys; the extension only embeds the public SPKI key.
 

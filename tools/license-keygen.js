@@ -29,11 +29,28 @@ if (process.argv.includes('--init')) {
     console.error('Set TL_PRIV_KEY env var (PKCS8 base64 from --init).');
     process.exit(1);
   }
-  const email = arg('--email') || '';
+  const email = (arg('--email') || '').trim();
   const tier = arg('--tier') || 'pro';
-  const seats = Number(arg('--seats') || 1);
-  const days = arg('--days');
-  const exp = days ? Date.now() + Number(days) * 86400 * 1000 : null;
+  if (tier !== 'pro' && tier !== 'team') {
+    console.error('--tier must be "pro" or "team".');
+    process.exit(1);
+  }
+  const seatsRaw = arg('--seats');
+  const seats = seatsRaw == null ? 1 : Number(seatsRaw);
+  if (!Number.isInteger(seats) || seats < 1 || seats > 1000) {
+    console.error('--seats must be an integer between 1 and 1000.');
+    process.exit(1);
+  }
+  const daysRaw = arg('--days');
+  let exp = null;
+  if (daysRaw !== null) {
+    const days = Number(daysRaw);
+    if (!Number.isFinite(days) || days <= 0) {
+      console.error('--days must be a positive number (omit --days for a lifetime token).');
+      process.exit(1);
+    }
+    exp = Math.round(Date.now() + days * 86400 * 1000);
+  }
   const payload = Buffer.from(JSON.stringify({ tier, email, seats, exp }), 'utf8');
   const key = crypto.createPrivateKey({
     key: Buffer.from(privB64, 'base64'),

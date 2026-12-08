@@ -41,6 +41,30 @@
   let lastChangeAt = 0;
   let seenFirstCfg = false;
 
+  async function decodeLogoBlob(blob) {
+    if (blob.type !== 'image/svg+xml') {
+      try {
+        return await createImageBitmap(blob);
+      } catch (e) {}
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const nw = img.naturalWidth || 320;
+      const nh = img.naturalHeight || 160;
+      const scale = Math.min(1, 160 / nh, 640 / nw);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(nw * scale));
+      c.height = Math.max(1, Math.round(nh * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return await createImageBitmap(c);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   window.addEventListener('message', async (e) => {
     if (e.origin !== location.origin || !e.data || e.data.__meetStrip !== 'cfg') return;
     const wasEnabled = cfg.enabled;
@@ -55,7 +79,7 @@
       if (nextKey && nextKey === logoKey && logo) return;
       const gen = ++logoGen;
       try {
-        const bmp = await createImageBitmap(blob);
+        const bmp = await decodeLogoBlob(blob);
         if (gen !== logoGen) {
           if (bmp && bmp.close) bmp.close();
           return;
@@ -157,6 +181,7 @@
           controller.enqueue(frame);
           return;
         }
+        let out = null;
         try {
           if (!canvas || canvas.width !== w || canvas.height !== h) {
             canvas = new OffscreenCanvas(w, h);
@@ -168,10 +193,14 @@
           else R.draw(ctx, w, h, cfg, logo, nowMs);
           const init = { timestamp: frame.timestamp };
           if (frame.duration != null) init.duration = frame.duration;
-          const out = new VideoFrame(canvas, init);
-          frame.close();
+          out = new VideoFrame(canvas, init);
           controller.enqueue(out);
+          out = null;
+          frame.close();
         } catch (err) {
+          if (out) {
+            try { out.close(); } catch (e) {}
+          }
           // Never break the call: fall back to the raw frame.
           console.warn(TAG, 'frame draw failed, passing raw frame', err);
           controller.enqueue(frame);
@@ -227,11 +256,17 @@
     return gen;
   }
 
+  const wrappedSources = new WeakMap();
+
   // Redraw on the outgoing track, which Meet has already run its effects over.
   function wrapOutgoing(track) {
     if (!shouldWrap(track)) return track;
+    const cached = wrappedSources.get(track);
+    if (cached && cached.readyState !== 'ended') return cached;
     try {
-      return wrapTrack(track);
+      const gen = wrapTrack(track);
+      wrappedSources.set(track, gen);
+      return gen;
     } catch (err) {
       console.warn(TAG, 'could not wrap outgoing track, sending as-is', err);
       return track;

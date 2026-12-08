@@ -506,29 +506,57 @@ export function createHandler(deps = {}) {
       const paymentId = typeof data.payment_id === 'string' ? data.payment_id : '';
       const subscriptionId = typeof data.subscription_id === 'string' ? data.subscription_id : '';
 
+      if (type === 'subscription.cancelled') {
+        if (subscriptionId) {
+          const prevSub = (await kvGetJson(env.BILLING_KV, `sub:${subscriptionId}`)) || {};
+          await kvPutJson(
+            env.BILLING_KV,
+            `sub:${subscriptionId}`,
+            { ...prevSub, cancelAtPeriodEnd: true, cancelledAt: nowSec },
+            ORDER_TTL_SEC,
+          );
+        }
+        await kvPutJson(env.BILLING_KV, dedupKey, { type, at: nowSec }, WEBHOOK_DEDUP_TTL_SEC);
+        return json({ received: true, cancelAtPeriodEnd: true });
+      }
+
       // Revocation events take permanent precedence on this order/subscription
       const revokeTypes = new Set([
         'payment.refunded',
         'refund.succeeded',
         'dispute.opened',
         'dispute.lost',
-        'subscription.cancelled',
         'subscription.failed',
         'subscription.expired',
       ]);
 
       if (revokeTypes.has(type)) {
         const prevOrd = paymentId ? await kvGetJson(env.BILLING_KV, `ord:${paymentId}`) : null;
-        const prevSub = subscriptionId ? await kvGetJson(env.BILLING_KV, `sub:${subscriptionId}`) : null;
+        const linkedSubId = subscriptionId || (prevOrd && prevOrd.subscriptionId) || '';
+        const prevSub = linkedSubId ? await kvGetJson(env.BILLING_KV, `sub:${linkedSubId}`) : null;
         const revokedState = evaluateWebhookRevoke({
           ordRec: prevOrd,
           subRec: prevSub,
           hasPaymentId: Boolean(paymentId),
-          hasSubId: Boolean(subscriptionId),
+          hasSubId: Boolean(linkedSubId),
           reason: type,
         });
-        if (paymentId) await kvPutJson(env.BILLING_KV, `ord:${paymentId}`, revokedState.ord, ORDER_TTL_SEC);
-        if (subscriptionId) await kvPutJson(env.BILLING_KV, `sub:${subscriptionId}`, revokedState.sub, ORDER_TTL_SEC);
+        const linkedPaymentIds = new Set(
+          [
+            paymentId,
+            prevSub && prevSub.paymentId,
+            ...(prevSub && Array.isArray(prevSub.paymentIds) ? prevSub.paymentIds : []),
+          ].filter(Boolean),
+        );
+        for (const pid of linkedPaymentIds) {
+          const existing = pid === paymentId ? prevOrd : await kvGetJson(env.BILLING_KV, `ord:${pid}`);
+          const nextOrd =
+            pid === paymentId
+              ? revokedState.ord
+              : { ...(existing || {}), revoked: true, reason: type };
+          await kvPutJson(env.BILLING_KV, `ord:${pid}`, nextOrd, ORDER_TTL_SEC);
+        }
+        if (linkedSubId) await kvPutJson(env.BILLING_KV, `sub:${linkedSubId}`, revokedState.sub, ORDER_TTL_SEC);
         await kvPutJson(env.BILLING_KV, dedupKey, { type, at: nowSec }, WEBHOOK_DEDUP_TTL_SEC);
         return json({ received: true, revoked: true });
       }
@@ -556,8 +584,9 @@ export function createHandler(deps = {}) {
 
         // Preserve revocation across BOTH ord: and sub:, and mint fresh tokens on renewal
         const existingOrd = paymentId ? await kvGetJson(env.BILLING_KV, `ord:${paymentId}`) : null;
-        const existingSub = subscriptionId ? await kvGetJson(env.BILLING_KV, `sub:${subscriptionId}`) : null;
-        const exp = computeExp(plan, data.current_period_end, nowMs);
+        const linkedSubId = subscriptionId || (existingOrd && existingOrd.subscriptionId) || '';
+        const existingSub = linkedSubId ? await kvGetJson(env.BILLING_KV, `sub:${linkedSubId}`) : null;
+        const exp = computeExp(plan, data.next_billing_date || data.current_period_end, nowMs);
         const decision = evaluateWebhookIssue({ existingOrd, existingSub, type, exp });
 
         if (decision.action === 'revoked') {
@@ -565,7 +594,7 @@ export function createHandler(deps = {}) {
             await kvPutJson(
               env.BILLING_KV,
               `ord:${paymentId}`,
-              { ...(existingOrd || {}), revoked: true, reason: (existingSub && existingSub.reason) || 'revoked' },
+              { ...(existingOrd || {}), revoked: true, subscriptionId: linkedSubId || undefined, reason: (existingSub && existingSub.reason) || 'revoked' },
               ORDER_TTL_SEC,
             );
           }
@@ -580,6 +609,18 @@ export function createHandler(deps = {}) {
               env.TL_PRIV_KEY,
             );
 
+        const paymentIds = Array.from(
+          new Set(
+            [
+              ...(existingSub && Array.isArray(existingSub.paymentIds) ? existingSub.paymentIds : []),
+              existingSub && existingSub.paymentId,
+              paymentId,
+            ].filter(Boolean),
+          ),
+        ).slice(-20);
+        const alreadyEmailed = Boolean((existingOrd && existingOrd.emailSent) || (existingSub && existingSub.emailSent));
+        const shouldEmail = !decision.reuseToken && (!alreadyEmailed || type === 'subscription.renewed');
+
         const record = {
           revoked: false,
           email,
@@ -588,13 +629,17 @@ export function createHandler(deps = {}) {
           seats: plan.seats,
           exp,
           token,
+          paymentId: paymentId || (existingSub && existingSub.paymentId) || '',
+          subscriptionId: linkedSubId,
+          paymentIds,
+          emailSent: alreadyEmailed || shouldEmail,
           updatedAt: nowSec,
         };
         if (paymentId) await kvPutJson(env.BILLING_KV, `ord:${paymentId}`, record, ORDER_TTL_SEC);
-        if (subscriptionId) await kvPutJson(env.BILLING_KV, `sub:${subscriptionId}`, record, ORDER_TTL_SEC);
+        if (linkedSubId) await kvPutJson(env.BILLING_KV, `sub:${linkedSubId}`, record, ORDER_TTL_SEC);
         await kvPutJson(env.BILLING_KV, dedupKey, { type, issued: true }, WEBHOOK_DEDUP_TTL_SEC);
 
-        if (!decision.reuseToken) {
+        if (shouldEmail) {
           await sendLicenseEmail(env, fetchImpl, email, token, plan.label);
         }
         return json({ received: true, issued: true });
@@ -611,9 +656,21 @@ export function createHandler(deps = {}) {
       const statusParam = (url.searchParams.get('status') || '').trim().toLowerCase();
 
       if (FAILURE_STATUSES.has(statusParam)) {
-        const remote = orderId ? await fetchDodoOrder(env, fetchImpl, orderId).catch(() => null) : null;
-        const pid = extractProductId(remote);
-        const profile = sanitizeProfile(remote);
+        const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+        const rlGetKey = `rl_get:${ip}`;
+        const rlGet = (await kvGetJson(env.BILLING_KV, rlGetKey)) || { count: 0 };
+        let pid = '';
+        let profile = null;
+        if (orderId && isValidOrderId(orderId) && rlGet.count < MAX_CLAIM_FAILURES) {
+          const remote = await fetchDodoOrder(env, fetchImpl, orderId).catch(() => null);
+          const remoteStatus = String((remote && remote.status) || '').toLowerCase();
+          if (remote && FAILURE_STATUSES.has(remoteStatus)) {
+            pid = extractProductId(remote);
+            profile = sanitizeProfile(remote);
+          } else {
+            await kvPutJson(env.BILLING_KV, rlGetKey, { count: rlGet.count + 1 }, RATE_WINDOW_SEC);
+          }
+        }
         const dest = `${url.origin}/?payment_status=${encodeURIComponent(statusParam)}${pid ? `&product_id=${encodeURIComponent(pid)}` : ''}`;
         const headers = { ...BASE_HEADERS, Location: dest };
         if (profile) {
@@ -651,15 +708,25 @@ export function createHandler(deps = {}) {
     }
 
     if (url.pathname === '/claim' && request.method === 'POST') {
+      const ct = request.headers.get('content-type') || '';
+      const wantsJson = ct.includes('application/json') || (request.headers.get('accept') || '').includes('application/json');
       const ip = request.headers.get('cf-connecting-ip') || 'unknown';
       const rlKey = `rl:${ip}`;
       const rl = (await kvGetJson(env.BILLING_KV, rlKey)) || { count: 0 };
       if (rl.count >= MAX_CLAIM_FAILURES) {
-        return json({ error: 'Too many failed attempts. Please wait 10 minutes.' }, 429);
+        const msg = 'Too many failed attempts. Please wait 10 minutes.';
+        if (wantsJson) return json({ error: msg }, 429);
+        return html(
+          layoutHtml(
+            'Too Many Attempts',
+            `<h1>Too Many Attempts</h1>
+             <div class="err">${escHtml(msg)}</div>
+             <p><a class="btn" href="/">Back to Plans</a></p>`,
+          ),
+          429,
+        );
       }
 
-      const ct = request.headers.get('content-type') || '';
-      const wantsJson = ct.includes('application/json') || (request.headers.get('accept') || '').includes('application/json');
       let orderId = '';
       let email = '';
       if (ct.includes('application/json')) {
@@ -706,20 +773,41 @@ export function createHandler(deps = {}) {
 
       const kvPrefix = orderId.startsWith('sub_') ? 'sub:' : 'ord:';
       let record = await kvGetJson(env.BILLING_KV, `${kvPrefix}${orderId}`);
-      if (record && record.revoked) {
-        return fail(403, 'This order was refunded, disputed, or cancelled.');
-      }
 
-      if (!record) {
+      if (record) {
+        let linkedOrd = kvPrefix === 'ord:' ? record : null;
+        let linkedSub = kvPrefix === 'sub:' ? record : null;
+        if (kvPrefix === 'ord:' && record.subscriptionId) {
+          linkedSub = await kvGetJson(env.BILLING_KV, `sub:${record.subscriptionId}`);
+        } else if (kvPrefix === 'sub:') {
+          const pids = Array.isArray(record.paymentIds) ? record.paymentIds : (record.paymentId ? [record.paymentId] : []);
+          for (const pid of pids) {
+            const ord = await kvGetJson(env.BILLING_KV, `ord:${pid}`);
+            if (ord && ord.revoked) {
+              linkedOrd = ord;
+              break;
+            }
+          }
+        }
+        const kvClaimCheck = evaluateClaimState({ ordRec: linkedOrd || record, subRec: linkedSub, email });
+        if (!kvClaimCheck.allowed) {
+          if (kvClaimCheck.reason === 'revoked') {
+            return fail(403, 'This order was refunded, disputed, or cancelled.');
+          }
+          return fail(403, 'Order not found, unpaid, or email does not match.');
+        }
+      } else {
         // Fallback: verify directly server-to-server against Dodo API
         const remote = await fetchDodoOrder(env, fetchImpl, orderId);
-        const remoteSubId = remote && typeof remote.subscription_id === 'string' ? remote.subscription_id : '';
-        const linkedSub = remoteSubId && kvPrefix !== 'sub:' ? await kvGetJson(env.BILLING_KV, `sub:${remoteSubId}`) : null;
+        const remoteSubId = (remote && typeof remote.subscription_id === 'string' && remote.subscription_id) || (kvPrefix === 'sub:' ? orderId : '');
+        const linkedSub = remoteSubId ? await kvGetJson(env.BILLING_KV, `sub:${remoteSubId}`) : null;
+        const remotePayId = (remote && typeof remote.payment_id === 'string' && remote.payment_id) || (kvPrefix === 'ord:' ? orderId : '');
+        const linkedOrd = remotePayId ? await kvGetJson(env.BILLING_KV, `ord:${remotePayId}`) : null;
         const productId = extractProductId(remote);
         const plan = getPlan(productMap, productId);
         const remoteEmail = normalizeEmail(remote && remote.customer && remote.customer.email);
         const claimCheck = evaluateClaimState({
-          ordRec: null,
+          ordRec: linkedOrd,
           subRec: linkedSub,
           email,
           remoteStatus: remote && remote.status,
@@ -740,11 +828,12 @@ export function createHandler(deps = {}) {
           }
           return fail(403, 'Order not found, unpaid, or email does not match.');
         }
-        const exp = computeExp(plan, remote.current_period_end, nowMs);
+        const exp = computeExp(plan, remote.next_billing_date || remote.current_period_end, nowMs);
         const token = await signLicenseToken(
           { jti: orderId, tier: plan.tier, seats: plan.seats, email: remoteEmail, iat: nowMs, exp },
           env.TL_PRIV_KEY,
         );
+        const paymentIds = remotePayId ? [remotePayId] : [];
         record = {
           revoked: false,
           email: remoteEmail,
@@ -753,11 +842,12 @@ export function createHandler(deps = {}) {
           seats: plan.seats,
           exp,
           token,
+          paymentId: remotePayId,
+          subscriptionId: remoteSubId,
+          paymentIds,
           updatedAt: nowSec,
         };
         await kvPutJson(env.BILLING_KV, `${kvPrefix}${orderId}`, record, ORDER_TTL_SEC);
-      } else if (!emailsMatch(record.email, email)) {
-        return fail(403, 'Order not found, unpaid, or email does not match.');
       }
 
       if (wantsJson) {
