@@ -45,3 +45,8 @@ ts	id	event	commit	hash	note	result
 2026-12-08T11:50:54Z	suite-contracts	run	ae8c8f0	267f1cf38506f379	exit 0, 2.6 s	holds
 2026-12-08T11:50:57Z	suite-contracts	sync	ae8c8f0	267f1cf38506f379	Rebuilt docs/privacy.html with overflow-wrap for narrow 280px viewports; all 130 Vitest tests pass	holds
 2026-12-08T11:50:58Z	entitlement-model	sync	ae8c8f0	a7e6bd54862ceaaa	Model verified at 64 states exhaustive pass	holds
+2026-12-08T11:52:36Z	suite-contracts	amend	bb21954	5677e03008333d6f	was {"property":"Webhook HMAC/replay checks, bridge logo sanitization, Meet outgoing frame pipeline, and strip layout invariants pass Vitest suite","covers":"billing/src/security.js,extension/bridge.js,extension/config.js,extension/inject.js,extension/strip.js,tools/build-privacy.js","command":"npm test","level":"sampled"} evidence: tests/background.test.js covers toggle-strip & daily hybrid license alarm/sync inside npm test	unchecked
+2026-12-08T11:52:36Z	entitlement-model	run	bb21954	a7e6bd54862ceaaa	exit 0, 0.2 s	holds
+2026-12-08T11:52:36Z	suite-contracts	run	bb21954	5677e03008333d6f	exit 0, 2.5 s	holds
+2026-12-08T11:52:39Z	suite-contracts	sync	bb21954	5677e03008333d6f	Added extension/background.js daily hybrid license lease alarm tests; all 131 Vitest tests pass	holds
+2026-12-08T11:52:39Z	entitlement-model	sync	bb21954	a7e6bd54862ceaaa	Verified 64 states exhaustive entitlement model pass	holds
