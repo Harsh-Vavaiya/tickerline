@@ -110,6 +110,24 @@ describe('MeetStripQR', () => {
     expect(firstQrMod[0]).toBeLessThan(150);
     expect(firstQrMod[1]).toBeLessThan(150);
   });
+
+  it('keeps edge and floating QR codes inside the 3:2 Meet crop zone on wide bars', () => {
+    const rects = [];
+    const cfg = R.normalize({
+      enabled: true,
+      top: { enabled: false },
+      bottom: { enabled: true, items: ['Alex'], widthPct: 100, shape: 'pill', mode: 'static' },
+      qrUrl: 'https://cal.com/alex',
+      qrPos: 'bottom-right',
+    });
+    R.draw(makeCtx(rects), 1280, 720, cfg, null, 0);
+    const qrMods = rects.filter((r) => r[2] < 20 && r[3] < 20);
+    expect(qrMods.length).toBeGreaterThan(20);
+    const minX = Math.min(...qrMods.map((r) => r[0]));
+    const maxX = Math.max(...qrMods.map((r) => r[0] + r[2]));
+    expect(minX).toBeGreaterThanOrEqual(100);
+    expect(maxX).toBeLessThanOrEqual(1180);
+  });
 });
 
 function makeCtx(rects, texts = [], fills = []) {

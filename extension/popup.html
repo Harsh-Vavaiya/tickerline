@@ -2,77 +2,209 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tickerline</title>
   <style>
     :root {
       --bg: #ffffff;
       --fg: #1d1f20;
-      --muted: #6a6f73;
-      --line: #e3e5e7;
+      --muted: #54595d;
+      --line: #dfe2e5;
       --field: #f5f6f7;
-      --accent: #0071E3;
+      --card: #f8f9fa;
+      --accent: #0066CC;
+      --accent-fg: #ffffff;
+      --danger: #b42318;
+      --warn-bg: #fef3c7;
+      --warn-fg: #92400e;
       color-scheme: light dark;
     }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #1c1e20; --fg: #eceeef; --muted: #9aa0a5; --line: #2f3336; --field: #26292c; --accent: #0A84FF; }
+      :root {
+        --bg: #1c1e20;
+        --fg: #eceeef;
+        --muted: #adb3b8;
+        --line: #2f3336;
+        --field: #26292c;
+        --card: #222528;
+        --accent: #0A84FF;
+        --danger: #f97066;
+        --warn-bg: #3b2f13;
+        --warn-fg: #fde68a;
+      }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; width: 380px; background: var(--bg); color: var(--fg); font: 13px/1.45 "Segoe UI", Roboto, system-ui, sans-serif; }
-    header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+    body {
+      margin: 0 auto;
+      width: 396px;
+      max-width: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font: 13px/1.45 "Segoe UI", Roboto, system-ui, sans-serif;
+    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--line);
+    }
     h1 { font-size: 15px; font-weight: 600; margin: 0; }
-    h1 small { font-weight: 500; color: var(--muted); font-size: 11px; margin-left: 6px; }
-    .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); }
+    .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-weight: 500; }
     .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
     .track { width: 34px; height: 20px; border-radius: 10px; background: var(--line); position: relative; transition: background .15s; }
     .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
     .switch input:checked + .track { background: var(--accent); }
     .switch input:checked + .track::after { transform: translateX(14px); }
     .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .preview { padding: 12px 14px 4px; }
+    .preview { padding: 12px 14px 8px; }
     canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; display: block; background: #2b3036; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .caption { color: var(--muted); font-size: 11.5px; margin-top: 6px; }
-    section { padding: 10px 14px; border-top: 1px solid var(--line); }
-    section h2 { font-size: 12px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; }
+    .caption { color: var(--muted); font-size: 11.5px; margin-top: 6px; line-height: 1.4; }
+    .status-bar {
+      margin: 0 14px 8px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--field);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .status-bar.is-error { border-color: var(--danger); color: var(--danger); }
+    .upgrade-banner {
+      margin: 0 14px 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(0, 102, 204, 0.1);
+      border: 1px solid rgba(0, 102, 204, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .upgrade-banner[hidden], .status-bar[hidden] { display: none; }
+    .upgrade-actions { display: flex; gap: 6px; flex: none; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 6px 14px 8px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .tab-btn {
+      padding: 7px 6px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .12s, color .12s;
+    }
+    .tab-btn:hover { color: var(--fg); background: var(--field); }
+    .tab-btn[aria-selected="true"] {
+      background: var(--field);
+      color: var(--fg);
+      border-color: var(--line);
+    }
+    .tab-panel[hidden] { display: none; }
+    section { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    section:last-of-type { border-bottom: none; }
+    section h2 { font-size: 12.5px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; }
     label.field { display: block; margin-bottom: 8px; color: var(--muted); font-size: 12px; }
     label.field > span { display: block; margin-bottom: 3px; }
-    input[type=text], input[type=number], textarea, select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); background: var(--field); color: var(--fg); border-radius: 6px; font: inherit; }
+    input[type=text], input[type=number], textarea, select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      background: var(--field);
+      color: var(--fg);
+      border-radius: 6px;
+      font: inherit;
+    }
     textarea { resize: vertical; min-height: 54px; }
-    input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+    input[type=color] { width: 38px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
     input[type=range] { width: 100%; accent-color: var(--accent); }
     input[type=checkbox] { accent-color: var(--accent); }
-    .inline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 400; }
-    .btn { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--fg); font: inherit; cursor: pointer; }
+    button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: 0.45; cursor: not-allowed; }
+    .inline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 400; cursor: pointer; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--field);
+      color: var(--fg);
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+    }
     .btn:hover { border-color: var(--muted); }
-    .logo-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+    .btn.sm { padding: 5px 8px; font-size: 12px; white-space: nowrap; }
+    .logo-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .thumb { height: 26px; max-width: 90px; object-fit: contain; border-radius: 4px; background: var(--field); display: none; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
-    .slider { display: grid; grid-template-columns: 54px 1fr 38px; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; margin-bottom: 4px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .slider { display: grid; grid-template-columns: 56px 1fr 40px; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; margin-bottom: 4px; }
     .slider output { text-align: right; font-variant-numeric: tabular-nums; }
-    footer { padding: 10px 14px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
     kbd { font: 11px ui-monospace, monospace; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; }
-    .support-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; min-height: 20px; }
+    .support-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; min-height: 20px; }
     .support { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
     .support:hover { text-decoration: underline; }
-    #cfgStatus { font-size: 11.5px; }
-    .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 8px; max-height: 152px; overflow-y: auto; padding-right: 2px; }
-    .tpl-card { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--fg); font: inherit; font-size: 11.5px; font-weight: 500; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; min-width: 0; }
+    .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 6px; max-height: 210px; overflow-y: auto; padding-right: 2px; }
+    .tpl-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--fg);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+      min-width: 0;
+    }
     .tpl-card:hover { border-color: var(--muted); }
-    .tpl-card:active { transform: scale(0.985); }
     .tpl-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; font-weight: 600; }
-    .tpl-swatch { width: 22px; height: 14px; border-radius: 4px; flex: none; position: relative; overflow: hidden; border: 1px solid rgba(128,128,128,.28); }
+    .tpl-swatch { width: 22px; height: 15px; border-radius: 4px; flex: none; position: relative; overflow: hidden; border: 1px solid rgba(128,128,128,.28); }
     .tpl-swatch.is-liquid::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 55%, rgba(255,255,255,.32) 100%); pointer-events: none; }
     .tpl-swatch i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; display: block; }
-    .tpl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tpl-name {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      line-height: 1.25;
+      min-width: 0;
+    }
     .bar-actions { display: flex; gap: 6px; align-items: center; }
     .bar-actions input[type=text], .bar-actions select { flex: 1; min-width: 0; }
-    .btn.sm { padding: 5px 8px; font-size: 12px; white-space: nowrap; }
-    details.license { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
-    details.license summary { cursor: pointer; color: var(--fg); font-weight: 500; }
-    details.license .bar-actions { margin-top: 6px; }
-    .pro-tag { margin-left: auto; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: rgba(10,132,255,.16); color: var(--accent); flex: none; }
+    details.subpanel { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+    details.subpanel summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); user-select: none; margin-bottom: 6px; }
+    details.license { margin-top: 4px; }
+    details.license summary { cursor: pointer; color: var(--fg); font-weight: 600; }
+    details.license .bar-actions { margin-top: 8px; }
+    .pro-tag { margin-left: auto; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: rgba(0, 102, 204, .16); color: var(--accent); flex: none; }
     .tpl-card.is-locked { opacity: .82; }
-    .tier-note { margin-top: 6px; font-size: 11px; color: var(--muted); line-height: 1.4; }
+    .tier-note { margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+    .hint-warn { color: var(--warn-fg); background: var(--warn-bg); padding: 4px 7px; border-radius: 5px; margin-top: 4px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -89,196 +221,227 @@
     <canvas id="preview" width="640" height="360" aria-label="Preview of what others see"></canvas>
     <div class="row caption">
       <span>What the call sees</span>
-      <label class="inline"><input type="checkbox" id="guides" checked /> Crop guides</label>
+      <label class="inline"><input type="checkbox" id="guides" /> Crop guides</label>
     </div>
   </div>
 
-  <section>
-    <h2>Look</h2>
-    <label class="field">
-      <span>Template</span>
-      <select id="templateList"></select>
-    </label>
-    <div class="tpl-grid" id="templateSwatches" role="group" aria-label="Preset templates"></div>
-    <div class="caption" id="templateNote" style="margin:-2px 0 8px"></div>
-    <div class="grid2">
-      <label class="field"><span>Panel color</span><input type="color" id="color" /></label>
-      <label class="field"><span>Text color</span><input type="color" id="textColor" /></label>
-    </div>
-    <label class="field"><span>Accent</span><input type="color" id="accent" /></label>
-    <div class="slider">
-      <span>Opacity</span><input type="range" id="opacity" min="30" max="100" step="1" /><output id="opacityVal"></output>
-    </div>
-    <label class="inline"><input type="checkbox" id="unmirror" /> Un-mirror my own view (others are unaffected)</label>
-  </section>
+  <div class="status-bar" id="cfgStatus" role="status" aria-live="polite" hidden></div>
+  <div class="upgrade-banner" id="upgradeBanner" hidden>
+    <span id="upgradeMsg">Pro feature</span>
+    <span class="upgrade-actions">
+      <button class="btn sm primary" id="upgradeKeyBtn" type="button">Enter key</button>
+      <a class="btn sm" id="upgradeBannerLink" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+    </span>
+  </div>
 
-  <section>
-    <h2>Top strip <label class="inline"><input type="checkbox" id="topEnabled" /> Show</label></h2>
-    <label class="field"><span>Lines, one per line</span><textarea id="topItems" rows="2"></textarea></label>
-    <div class="grid2">
-      <label class="field"><span>Motion</span>
-        <select id="topMode">
-          <option value="static">Static</option>
-          <option value="rotate">Rotate</option>
-          <option value="scroll">Scroll</option>
-        </select>
-      </label>
-      <label class="field"><span id="topRateLabel">Seconds per item</span><input type="number" id="topRate" min="1.5" max="30" step="0.5" /></label>
-    </div>
-    <div class="grid2">
-      <label class="field"><span>Panel</span>
-        <select id="topShape"><option value="pill">Pill</option><option value="full">Full width</option></select>
-      </label>
-      <label class="field"><span>Surface</span>
-        <select id="topFill">
-          <option value="liquid">Liquid Glass</option><option value="glass">Glass</option>
-          <option value="gradient">Gradient</option><option value="solid">Solid</option>
-          <option value="none">None</option>
-        </select>
-      </label>
-      <label class="field"><span>Typeface</span>
-        <select id="topFont">
-          <option value="display">Display</option><option value="text">Text</option>
-          <option value="mono">Mono</option><option value="serif">Serif</option>
-        </select>
-      </label>
-      <label class="field"><span>Weight</span>
-        <select id="topWeight">
-          <option value="300">Light</option><option value="400">Regular</option>
-          <option value="500">Medium</option><option value="600">Semibold</option>
-          <option value="700">Bold</option>
-        </select>
-      </label>
-    </div>
-    <div class="slider"><span>Tracking</span><input type="range" id="topTracking" min="-5" max="40" step="1" /><output id="topTrackingVal"></output></div>
-    <div class="row" style="margin-bottom:6px">
-      <label class="inline"><input type="checkbox" id="topUppercase" /> Uppercase</label>
-      <label class="inline"><input type="checkbox" id="topShadow" /> Shadow</label>
-      <label class="inline"><input type="checkbox" id="topDivider" /> Accent rule</label>
-    </div>
-    <div class="slider"><span>X</span><input type="range" id="topX" min="0" max="100" step="1" /><output id="topXVal"></output></div>
-    <div class="slider"><span>Y</span><input type="range" id="topY" min="0" max="100" step="1" /><output id="topYVal"></output></div>
-    <div class="slider"><span>Width</span><input type="range" id="topW" min="10" max="100" step="1" /><output id="topWVal"></output></div>
-    <div class="slider"><span>Height</span><input type="range" id="topH" min="4" max="40" step="1" /><output id="topHVal"></output></div>
-    <div class="logo-row">
-      <button class="btn" id="pickLogo" type="button">Choose logo</button>
-      <img class="thumb" id="logoThumb" alt="Logo preview" />
-      <button class="btn" id="clearLogo" type="button" hidden>Remove</button>
-      <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden />
-    </div>
-  </section>
+  <div class="tabs" role="tablist" aria-label="Tickerline settings">
+    <button class="tab-btn" id="tabBtnLook" type="button" role="tab" aria-selected="true" aria-controls="tabLook">Look</button>
+    <button class="tab-btn" id="tabBtnText" type="button" role="tab" aria-selected="false" aria-controls="tabText">Text &amp; QR</button>
+    <button class="tab-btn" id="tabBtnKit" type="button" role="tab" aria-selected="false" aria-controls="tabKit">Kit &amp; License</button>
+  </div>
 
-  <section>
-    <h2>Bottom strip <label class="inline"><input type="checkbox" id="bottomEnabled" /> Show</label></h2>
-    <label class="field"><span>Lines, one per line</span><textarea id="bottomItems" rows="3"></textarea></label>
-    <div class="grid2">
-      <label class="field"><span>Motion</span>
-        <select id="bottomMode">
-          <option value="static">Static</option>
-          <option value="rotate">Rotate</option>
-          <option value="scroll">Scroll</option>
-        </select>
-      </label>
-      <label class="field"><span id="bottomRateLabel">Speed (px/s)</span><input type="number" id="bottomRate" min="10" max="400" step="5" /></label>
-    </div>
-    <div class="grid2">
-      <label class="field"><span>Panel</span>
-        <select id="bottomShape"><option value="pill">Pill</option><option value="full">Full width</option></select>
-      </label>
-      <label class="field"><span>Surface</span>
-        <select id="bottomFill">
-          <option value="liquid">Liquid Glass</option><option value="glass">Glass</option>
-          <option value="gradient">Gradient</option><option value="solid">Solid</option>
-          <option value="none">None</option>
-        </select>
-      </label>
-      <label class="field"><span>Typeface</span>
-        <select id="bottomFont">
-          <option value="display">Display</option><option value="text">Text</option>
-          <option value="mono">Mono</option><option value="serif">Serif</option>
-        </select>
-      </label>
-      <label class="field"><span>Weight</span>
-        <select id="bottomWeight">
-          <option value="300">Light</option><option value="400">Regular</option>
-          <option value="500">Medium</option><option value="600">Semibold</option>
-          <option value="700">Bold</option>
-        </select>
-      </label>
-    </div>
-    <div class="slider"><span>Tracking</span><input type="range" id="bottomTracking" min="-5" max="40" step="1" /><output id="bottomTrackingVal"></output></div>
-    <div class="row" style="margin-bottom:6px">
-      <label class="inline"><input type="checkbox" id="bottomUppercase" /> Uppercase</label>
-      <label class="inline"><input type="checkbox" id="bottomShadow" /> Shadow</label>
-      <label class="inline"><input type="checkbox" id="bottomDivider" /> Accent rule</label>
-    </div>
-    <div class="slider"><span>X</span><input type="range" id="bottomX" min="0" max="100" step="1" /><output id="bottomXVal"></output></div>
-    <div class="slider"><span>Y</span><input type="range" id="bottomY" min="0" max="100" step="1" /><output id="bottomYVal"></output></div>
-    <div class="slider"><span>Width</span><input type="range" id="bottomW" min="10" max="100" step="1" /><output id="bottomWVal"></output></div>
-    <div class="slider"><span>Height</span><input type="range" id="bottomH" min="4" max="40" step="1" /><output id="bottomHVal"></output></div>
-    <label class="field" style="margin-top:6px">
-      <span>QR badge link (optional — booking or site)</span>
-      <input type="text" id="qrUrl" maxlength="150" placeholder="https://cal.com/your-name" />
-    </label>
-    <label class="field">
-      <span>QR position</span>
-      <select id="qrPos">
-        <option value="bottom-right">Bottom · Right edge</option>
-        <option value="bottom-left">Bottom · Left edge</option>
-        <option value="bottom-text">Bottom · Beside text</option>
-        <option value="top-right">Top · Right edge</option>
-        <option value="top-left">Top · Left edge</option>
-        <option value="top-text">Top · Beside text</option>
-        <option value="float-bottom-right">Floating · Bottom right</option>
-        <option value="float-bottom-left">Floating · Bottom left</option>
-        <option value="float-top-right">Floating · Top right</option>
-        <option value="float-top-left">Floating · Top left</option>
-      </select>
-    </label>
-  </section>
+  <div class="tab-panel" id="tabLook" role="tabpanel" aria-labelledby="tabBtnLook">
+    <section>
+      <h2>Templates</h2>
+      <select id="templateList" hidden aria-hidden="true"></select>
+      <div class="tpl-grid" id="templateSwatches" role="group" aria-label="Preset templates"></div>
+      <div class="caption" id="templateNote" style="margin:0 0 10px"></div>
+      <div class="grid3">
+        <label class="field"><span>Panel</span><input type="color" id="color" /></label>
+        <label class="field"><span>Text</span><input type="color" id="textColor" /></label>
+        <label class="field"><span>Accent</span><input type="color" id="accent" /></label>
+      </div>
+      <div class="slider">
+        <span>Opacity</span><input type="range" id="opacity" min="30" max="100" step="1" /><output id="opacityVal"></output>
+      </div>
+      <label class="inline" style="margin-top:4px"><input type="checkbox" id="unmirror" /> Un-mirror my preview (callers still see right-way-up text)</label>
+    </section>
+  </div>
 
-  <section>
-    <h2>Profiles &amp; Brand Kit</h2>
-    <div class="bar-actions" style="margin-bottom:6px">
-      <select id="profileList" aria-label="Saved profiles"></select>
-      <button class="btn sm" id="deleteProfile" type="button" title="Delete selected profile" hidden>Delete</button>
-    </div>
-    <div class="bar-actions" style="margin-bottom:8px">
-      <input type="text" id="profileName" maxlength="40" placeholder="Profile name (e.g. Sales Demo)" />
-      <button class="btn sm" id="saveProfile" type="button">Save</button>
-    </div>
-    <div class="row">
-      <div class="bar-actions">
-        <button class="btn sm" id="exportKit" type="button">Export Kit</button>
-        <button class="btn sm" id="importKit" type="button">Import Kit</button>
-        <input type="file" id="kitFile" accept="application/json,.json" hidden />
+  <div class="tab-panel" id="tabText" role="tabpanel" aria-labelledby="tabBtnText" hidden>
+    <section>
+      <h2>Top strip <label class="inline"><input type="checkbox" id="topEnabled" /> Show</label></h2>
+      <label class="field"><span>Lines, one per line</span><textarea id="topItems" rows="2"></textarea></label>
+      <div class="grid2">
+        <label class="field"><span>Motion</span>
+          <select id="topMode">
+            <option value="static">Static</option>
+            <option value="rotate">Rotate</option>
+            <option value="scroll">Scroll</option>
+          </select>
+        </label>
+        <label class="field"><span id="topRateLabel">Seconds per item</span><input type="number" id="topRate" min="1.5" max="30" step="0.5" /></label>
       </div>
-      <button class="btn sm" id="shareApp" type="button">Copy share link</button>
-    </div>
-  </section>
+      <details class="subpanel">
+        <summary>Position, size &amp; typography</summary>
+        <div class="grid2">
+          <label class="field"><span>Panel</span>
+            <select id="topShape"><option value="pill">Pill</option><option value="full">Full width</option></select>
+          </label>
+          <label class="field"><span>Surface</span>
+            <select id="topFill">
+              <option value="liquid">Liquid Glass</option><option value="glass">Glass</option>
+              <option value="gradient">Gradient</option><option value="solid">Solid</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label class="field"><span>Typeface</span>
+            <select id="topFont">
+              <option value="display">Display</option><option value="text">Text</option>
+              <option value="mono">Mono</option><option value="serif">Serif</option>
+            </select>
+          </label>
+          <label class="field"><span>Weight</span>
+            <select id="topWeight">
+              <option value="300">Light</option><option value="400">Regular</option>
+              <option value="500">Medium</option><option value="600">Semibold</option>
+              <option value="700">Bold</option>
+            </select>
+          </label>
+        </div>
+        <div class="slider"><span>Tracking</span><input type="range" id="topTracking" min="-5" max="40" step="1" /><output id="topTrackingVal"></output></div>
+        <div class="row" style="margin-bottom:6px">
+          <label class="inline"><input type="checkbox" id="topUppercase" /> Uppercase</label>
+          <label class="inline"><input type="checkbox" id="topShadow" /> Shadow</label>
+          <label class="inline"><input type="checkbox" id="topDivider" /> Accent rule</label>
+        </div>
+        <div class="slider"><span>X</span><input type="range" id="topX" min="0" max="100" step="1" /><output id="topXVal"></output></div>
+        <div class="slider"><span>Y</span><input type="range" id="topY" min="0" max="100" step="1" /><output id="topYVal"></output></div>
+        <div class="slider"><span>Width</span><input type="range" id="topW" min="10" max="100" step="1" /><output id="topWVal"></output></div>
+        <div class="slider"><span>Height</span><input type="range" id="topH" min="4" max="40" step="1" /><output id="topHVal"></output></div>
+      </details>
+      <div class="logo-row">
+        <button class="btn" id="pickLogo" type="button">Choose logo</button>
+        <img class="thumb" id="logoThumb" alt="Logo preview" />
+        <button class="btn" id="clearLogo" type="button" hidden>Remove</button>
+        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden />
+      </div>
+    </section>
 
-  <footer>
-    <div><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> toggles the strip during a call. Changes apply live. If Meet was open before you installed this, reload that tab once.</div>
-    <div class="support-row">
-      <span id="cfgStatus" role="status" aria-live="polite"></span>
-      <a id="support" class="support" target="_blank" rel="noopener noreferrer" hidden>Buy me a coffee</a>
-    </div>
-    <details class="license" id="licenseDetails">
-      <summary id="licenseSummary">Pro &amp; Team unlocked (Beta)</summary>
-      <div class="tier-note">
-        <strong>Free:</strong> Blur-proof strip, 4 classic looks, text bars.<br />
-        <strong>Pro / Team:</strong> Liquid Glass, all 15 looks, logo, 10 QR modes, saved profiles &amp; Brand Kits.
+    <section>
+      <h2>Bottom strip <label class="inline"><input type="checkbox" id="bottomEnabled" /> Show</label></h2>
+      <label class="field"><span>Lines, one per line</span><textarea id="bottomItems" rows="3"></textarea></label>
+      <div class="grid2">
+        <label class="field"><span>Motion</span>
+          <select id="bottomMode">
+            <option value="static">Static</option>
+            <option value="rotate">Rotate</option>
+            <option value="scroll">Scroll</option>
+          </select>
+        </label>
+        <label class="field"><span id="bottomRateLabel">Speed (px/s)</span><input type="number" id="bottomRate" min="10" max="400" step="5" /></label>
       </div>
-      <div class="bar-actions">
-        <input type="text" id="licenseKey" placeholder="TL1...." autocomplete="off" />
-        <button class="btn sm" id="activateLicense" type="button">Activate</button>
+      <details class="subpanel">
+        <summary>Position, size &amp; typography</summary>
+        <div class="grid2">
+          <label class="field"><span>Panel</span>
+            <select id="bottomShape"><option value="pill">Pill</option><option value="full">Full width</option></select>
+          </label>
+          <label class="field"><span>Surface</span>
+            <select id="bottomFill">
+              <option value="liquid">Liquid Glass</option><option value="glass">Glass</option>
+              <option value="gradient">Gradient</option><option value="solid">Solid</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label class="field"><span>Typeface</span>
+            <select id="bottomFont">
+              <option value="display">Display</option><option value="text">Text</option>
+              <option value="mono">Mono</option><option value="serif">Serif</option>
+            </select>
+          </label>
+          <label class="field"><span>Weight</span>
+            <select id="bottomWeight">
+              <option value="300">Light</option><option value="400">Regular</option>
+              <option value="500">Medium</option><option value="600">Semibold</option>
+              <option value="700">Bold</option>
+            </select>
+          </label>
+        </div>
+        <div class="slider"><span>Tracking</span><input type="range" id="bottomTracking" min="-5" max="40" step="1" /><output id="bottomTrackingVal"></output></div>
+        <div class="row" style="margin-bottom:6px">
+          <label class="inline"><input type="checkbox" id="bottomUppercase" /> Uppercase</label>
+          <label class="inline"><input type="checkbox" id="bottomShadow" /> Shadow</label>
+          <label class="inline"><input type="checkbox" id="bottomDivider" /> Accent rule</label>
+        </div>
+        <div class="slider"><span>X</span><input type="range" id="bottomX" min="0" max="100" step="1" /><output id="bottomXVal"></output></div>
+        <div class="slider"><span>Y</span><input type="range" id="bottomY" min="0" max="100" step="1" /><output id="bottomYVal"></output></div>
+        <div class="slider"><span>Width</span><input type="range" id="bottomW" min="10" max="100" step="1" /><output id="bottomWVal"></output></div>
+        <div class="slider"><span>Height</span><input type="range" id="bottomH" min="4" max="40" step="1" /><output id="bottomHVal"></output></div>
+      </details>
+    </section>
+
+    <section>
+      <h2>QR badge</h2>
+      <label class="field">
+        <span id="qrUrlLabel">QR badge link (booking or site)</span>
+        <input type="text" id="qrUrl" maxlength="150" placeholder="https://cal.com/your-name" />
+        <div class="caption" id="qrHint" hidden></div>
+      </label>
+      <label class="field" style="margin-bottom:0">
+        <span id="qrPosLabel">QR position</span>
+        <select id="qrPos">
+          <option value="bottom-right">Bottom · Right edge</option>
+          <option value="bottom-left">Bottom · Left edge</option>
+          <option value="bottom-text">Bottom · Beside text</option>
+          <option value="top-right">Top · Right edge</option>
+          <option value="top-left">Top · Left edge</option>
+          <option value="top-text">Top · Beside text</option>
+          <option value="float-bottom-right">Floating · Bottom right</option>
+          <option value="float-bottom-left">Floating · Bottom left</option>
+          <option value="float-top-right">Floating · Top right</option>
+          <option value="float-top-left">Floating · Top left</option>
+        </select>
+      </label>
+    </section>
+  </div>
+
+  <div class="tab-panel" id="tabKit" role="tabpanel" aria-labelledby="tabBtnKit" hidden>
+    <section>
+      <h2 id="profilesHeading">Profiles &amp; Brand Kit</h2>
+      <div class="bar-actions" style="margin-bottom:6px">
+        <select id="profileList" aria-label="Saved profiles"></select>
+        <button class="btn sm" id="deleteProfile" type="button" title="Delete selected profile" hidden>Delete</button>
       </div>
-      <div class="row caption" style="margin-top:6px">
-        <span id="licenseStatus">Verified offline — zero network requests.</span>
-        <a id="upgradeLink" class="support" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+      <div class="bar-actions" style="margin-bottom:8px">
+        <input type="text" id="profileName" maxlength="40" placeholder="Profile name (e.g. Sales Demo)" />
+        <button class="btn sm" id="saveProfile" type="button">Save</button>
       </div>
-    </details>
-  </footer>
+      <div class="row">
+        <div class="bar-actions">
+          <button class="btn sm" id="exportKit" type="button">Export Kit</button>
+          <button class="btn sm" id="importKit" type="button">Import Kit</button>
+          <input type="file" id="kitFile" accept="application/json,.json" hidden />
+        </div>
+        <button class="btn sm" id="shareApp" type="button">Copy share link</button>
+      </div>
+    </section>
+
+    <section>
+      <details class="license" id="licenseDetails" open>
+        <summary id="licenseSummary">Pro &amp; Team unlocked (Beta)</summary>
+        <div class="tier-note">
+          <strong>Free:</strong> Blur-proof strip, 4 classic looks, text bars.<br />
+          <strong>Pro / Team:</strong> Liquid Glass, 15 looks, logo, 10 QR modes, profiles &amp; Brand Kits.
+        </div>
+        <div class="bar-actions">
+          <input type="text" id="licenseKey" placeholder="TL1...." autocomplete="off" />
+          <button class="btn sm" id="activateLicense" type="button">Activate</button>
+        </div>
+        <div class="row caption" style="margin-top:6px">
+          <span id="licenseStatus">Verified offline. Zero network requests.</span>
+          <a id="upgradeLink" class="support" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+        </div>
+      </details>
+      <div class="caption" style="margin-top:10px">
+        <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> toggles the strip during a call. Changes apply live. If Meet was open before you installed this, reload that tab once.
+      </div>
+      <div class="support-row">
+        <span></span>
+        <a id="support" class="support" target="_blank" rel="noopener noreferrer" hidden>Buy me a coffee</a>
+      </div>
+    </section>
+  </div>
 
   <script src="qr.js"></script>
   <script src="strip.js"></script>

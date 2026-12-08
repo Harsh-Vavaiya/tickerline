@@ -63,7 +63,7 @@
     Object.assign({}, BAR_STYLE, {
       enabled: true,
       mode: 'static',
-      items: Object.freeze(['Your Company']),
+      items: Object.freeze(['Acme Studio']),
       xPct: 0,
       yPct: 4,
       widthPct: 100,
@@ -77,7 +77,7 @@
     Object.assign({}, BAR_STYLE, {
       enabled: true,
       mode: 'scroll',
-      items: Object.freeze(['Your Name · Your Role', '+91 00000 00000', 'yourcompany.com']),
+      items: Object.freeze(['Alex Rivera · Product Lead', 'hello@acmestudio.co', 'cal.com/alex-rivera']),
       xPct: 0,
       yPct: 84,
       widthPct: 100,
@@ -412,29 +412,33 @@
     const qr = root.MeetStripQR.encode(qrUrl);
     if (!qr) return { barRect: r, qbox: null };
 
+    const safeInset = w / h > 1.501 && bar.widthPct >= 95 ? Math.round((w - h * 1.5) / 2) : 0;
+
     if (pos.startsWith('float-')) {
       const isLeft = pos.endsWith('-left');
       const cardSize = Math.round(Math.min(h * 0.24, Math.max(r.h * 1.6, h * 0.16)));
       if (cardSize < 24 || cardSize > w * 0.35) return { barRect: r, qbox: null };
       const gap = Math.max(6, Math.round(h * 0.015));
       const margin = bar.shape === 'pill' ? Math.max(gap, Math.round(Math.min(r.h * 0.18, w * 0.04))) : gap;
+      const safeMinX = Math.max(margin, safeInset);
+      const safeMaxX = Math.min(w - margin, w - safeInset);
       const cardY = clamp(isTopBar ? r.y : r.y + r.h - cardSize, 0, Math.max(0, h - cardSize));
       const nr = Object.assign({}, r);
       let cardX;
       if (isLeft) {
-        if (nr.x >= cardSize + gap + margin) {
+        if (nr.x >= cardSize + gap + safeMinX) {
           cardX = nr.x - gap - cardSize;
         } else {
-          cardX = margin;
+          cardX = safeMinX;
           const nextX = Math.max(nr.x, cardX + cardSize + gap);
           nr.w = Math.max(0, nr.x + nr.w - nextX);
           nr.x = nextX;
         }
       } else {
-        if (nr.x + nr.w + gap + cardSize <= w - margin) {
+        if (nr.x + nr.w + gap + cardSize <= safeMaxX) {
           cardX = nr.x + nr.w + gap;
         } else {
-          cardX = Math.max(0, w - margin - cardSize);
+          cardX = Math.max(0, safeMaxX - cardSize);
           nr.w = Math.max(0, cardX - gap - nr.x);
         }
       }
@@ -461,24 +465,27 @@
     const size = r.h - pad * 2;
     if (size < 14 || size > r.w * 0.35) return { barRect: r, qbox: null };
     const edgeInset = bar.shape === 'pill' ? Math.max(pad, Math.round(r.h * 0.22)) : pad;
+    const safeBarLeft = safeInset > 0 ? Math.max(r.x, safeInset) : r.x;
+    const safeBarRight = safeInset > 0 ? Math.min(r.x + r.w, w - safeInset) : r.x + r.w;
     if (pos.endsWith('-left')) {
+      const leftX = safeBarLeft + edgeInset;
       return {
         barRect: r,
         qbox: {
           qr,
           size,
           pad,
-          x: r.x + edgeInset,
+          x: leftX,
           y: r.y + pad,
-          usedLeft: edgeInset + size + pad,
+          usedLeft: (leftX - r.x) + size + pad,
           usedRight: 0,
           inlineText: false,
           card: null,
         },
       };
     }
-    const rightX = r.x + r.w - edgeInset - size;
-    const rightUsed = edgeInset + size + pad;
+    const rightX = safeBarRight - edgeInset - size;
+    const rightUsed = (r.x + r.w - safeBarRight) + edgeInset + size + pad;
     return {
       barRect: r,
       qbox: {

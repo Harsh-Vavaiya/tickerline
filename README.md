@@ -19,9 +19,7 @@ A news-style strip (logo and contact details) for your camera in Google Meet. Tw
 
 Everything you set is saved as you type, so it is still there after a browser restart or an extension reload.
 
-Everything lives on the computer you set it up on. There is no account, no sync and no backup file, which is the whole of what the extension knows about you.
-
-Set it up again on a second machine if you use one. That is the trade for having nothing to sign into.
+Everything lives locally in `chrome.storage.local` with no account and no server sync. You can export and import a **Brand Kit** JSON file anytime to back up a setup or share it across a team.
 
 ## What to check in Meet
 

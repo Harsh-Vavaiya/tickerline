@@ -274,7 +274,8 @@ async function fetchDodoOrder(env, fetchImpl, id) {
   return await res.json().catch(() => null);
 }
 
-function layoutHtml(title, bodyHtml) {
+function layoutHtml(title, bodyHtml, supportEmail = 'harshvavaiya+tickerline@gmail.com') {
+  const SUPPORT_EMAIL = supportEmail;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -294,12 +295,33 @@ function layoutHtml(title, bodyHtml) {
     input{width:100%;min-height:44px;box-sizing:border-box;background:#0e1016;color:#fff;border:1px solid #2f3646;border-radius:8px;padding:10px 12px;font-size:14px}
     button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box;margin-top:12px;background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}
     button:hover,.btn:hover{background:#255fd4}
+    button:disabled{opacity:.65;cursor:wait}
+    .btn-sec{background:#1d2230;border:1px solid #384154;color:#eef1f6}
+    .btn-sec:hover{background:#262d3f}
+    .nav{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 6px;font-size:13.5px}
+    .nav a{display:inline-flex;align-items:center;min-height:44px}
+    .saved-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .clear-btn{margin:0;min-height:36px;padding:6px 12px;font-size:12px;background:#262b38;flex:none}
     .token-box{background:#090a0d;border:1px solid #355087;border-radius:10px;padding:14px;margin-top:14px;word-break:break-all;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
     .err{background:#2d1619;border:1px solid #6e2b33;color:#ffbec4;padding:12px;border-radius:8px;margin-top:14px}
     .ok{background:#12281d;border:1px solid #26593e;color:#bbf3d4;padding:12px;border-radius:8px;margin-top:14px}
   </style>
 </head>
-<body><div class="wrap">${bodyHtml}</div></body>
+<body><div class="wrap">${bodyHtml}
+<div class="nav">
+  <a href="https://harsh-vavaiya.github.io/tickerline/">Home</a>
+  <a href="https://harsh-vavaiya.github.io/tickerline/terms.html">Terms &amp; Refunds</a>
+  <a href="https://harsh-vavaiya.github.io/tickerline/privacy.html">Privacy</a>
+  <a href="mailto:${escHtml(SUPPORT_EMAIL)}">Support</a>
+</div>
+</div>
+<script>
+document.addEventListener('submit',function(e){
+  var b=e.target&&e.target.querySelector('button[type="submit"]');
+  if(b){b.disabled=true;b.textContent=e.target.action.indexOf('/claim')!==-1?'Verifying...':'Connecting to Dodo...';}
+});
+</script>
+</body>
 </html>`;
 }
 
@@ -328,7 +350,7 @@ export function createHandler(deps = {}) {
               (p) => `<div class="card">
                 <div><strong>${escHtml(p.label)}</strong></div>
                 <div class="price">${escHtml(p.priceLabel || (p.days ? `${p.days} days` : 'Lifetime'))}</div>
-                <div class="muted">${p.tier === 'team' ? `Up to ${p.seats} seats · Brand Kits` : 'Liquid Glass, QR, Logos, All 15 Looks'}</div>
+                <div class="muted">${p.tier === 'team' ? `All Pro features · Up to ${p.seats} seats · Brand Kits` : 'Liquid Glass, 15 Looks, Logos, QR Badges, Profiles & Brand Kits'}</div>
                 <form method="post" action="/buy" class="buy-form">
                   <input type="hidden" name="product_id" value="${escHtml(p.productId)}" />
                   <button type="submit">Continue to Checkout</button>
@@ -358,8 +380,10 @@ export function createHandler(deps = {}) {
         : '';
 
       const profileScript = `<div id="savedProfileBox" class="ok" style="display:none;margin-top:14px">
-        <span id="savedProfileText"></span>
-        <button type="button" id="clearProfileBtn" style="margin:0 0 0 10px;padding:4px 10px;font-size:12px;background:#262b38">Clear</button>
+        <div class="saved-row">
+          <span id="savedProfileText"></span>
+          <button type="button" id="clearProfileBtn" class="clear-btn">Clear</button>
+        </div>
       </div>
       <script>
       (function(){
@@ -371,9 +395,9 @@ export function createHandler(deps = {}) {
           var p=load();
           if(!p){box.style.display='none';return;}
           var c=p.customer||{},a=p.billing_address||{};
-          var parts=[c.name||c.email,[a.street,a.city,a.state,a.zipcode,a.country].filter(Boolean).join(', ')].filter(Boolean);
-          if(!parts.length){box.style.display='none';return;}
-          txt.textContent='Saved locally for faster checkout: '+parts.join(' · ');
+          var who=c.name||c.email||(a.city&&a.country?a.city+', '+a.country:'your checkout details');
+          if(!who){box.style.display='none';return;}
+          txt.textContent='Saved checkout details for '+who;
           box.style.display='block';
         }
         document.getElementById('clearProfileBtn').onclick=function(){
@@ -401,11 +425,11 @@ export function createHandler(deps = {}) {
         layoutHtml(
           'Tickerline Pro & Team',
           `<h1>Upgrade Tickerline</h1>
-           <p class="muted">Offline Ed25519 license key delivered immediately after Dodo Payments checkout. Zero tracking, zero telemetry.</p>
+           <p class="muted">Offline license key delivered after Dodo checkout and verified locally in Chrome. 14-day refund policy, zero tracking.</p>
            ${statusBanner}
            ${profileScript}
            <div class="grid">${cards}</div>
-           <p class="muted" style="margin-top:22px">Already paid? <a class="btn" href="/claim">Retrieve License Key</a></p>`,
+           <p class="muted" style="margin-top:22px">Already paid? <a class="btn btn-sec" href="/claim">Retrieve License Key</a></p>`,
         ),
         200,
         extraHeaders,
@@ -682,17 +706,19 @@ export function createHandler(deps = {}) {
         });
       }
 
-      const pendingBanner =
-        statusParam === 'processing' || statusParam === 'pending'
-          ? `<div class="ok">Payment is still processing. Wait a few seconds and click Verify below, or <a href="/">return to plans</a>.</div>`
-          : '';
+      let statusBanner = '';
+      if (statusParam === 'processing' || statusParam === 'pending') {
+        statusBanner = `<div class="ok">Payment is still processing. Wait a few seconds and click Verify below, or <a href="/">return to plans</a>.</div>`;
+      } else if (statusParam === 'succeeded' || statusParam === 'active') {
+        statusBanner = `<div class="ok">Payment confirmed! Confirm your checkout email below to reveal your offline license key.</div>`;
+      }
 
       return html(
         layoutHtml(
           'Claim Tickerline License',
-          `<h1>Activate Tickerline Pro</h1>
+          `<h1>Activate Tickerline License</h1>
            <p class="muted">Enter your checkout email and Payment or Subscription ID. We verify your purchase with Dodo and show your offline key.</p>
-           ${pendingBanner}
+           ${statusBanner}
            <div class="card">
              <form method="post" action="/claim">
                <label for="order_id">Payment or Subscription ID</label>
@@ -702,7 +728,7 @@ export function createHandler(deps = {}) {
                <button type="submit">Verify &amp; Show License Key</button>
              </form>
            </div>
-           <p class="muted" style="margin-top:16px"><a href="/">Back to plans &amp; checkout</a></p>`,
+           <p class="muted" style="margin-top:16px"><a class="btn btn-sec" href="/">Back to plans &amp; checkout</a></p>`,
         ),
       );
     }
@@ -755,13 +781,13 @@ export function createHandler(deps = {}) {
                ${prefillInput}
                <button type="submit">Retry ${escHtml(retryPlan.label)} Payment</button>
              </form>`
-          : `<a class="btn" href="/" style="margin-right:10px">Back to Payment</a>`;
+          : `<a class="btn btn-sec" href="/" style="margin-right:10px">Back to Payment</a>`;
         return html(
           layoutHtml(
             'Claim Failed',
             `<h1>Could Not Verify Purchase</h1>
              <div class="err">${escHtml(msg)}</div>
-             <p>${retryBtn}<a class="btn" href="/claim">Try Claim Again</a></p>
+             <p>${retryBtn}<a class="btn btn-sec" href="/claim">Try Claim Again</a></p>
              ${cacheScript}`,
           ),
           statusCode,
@@ -857,10 +883,10 @@ export function createHandler(deps = {}) {
         layoutHtml(
           'Your Tickerline License Key',
           `<h1>Your License Key is Ready</h1>
-           <div class="ok">Verified offline Ed25519 key for <strong>${escHtml(record.email)}</strong> (${escHtml(record.tier.toUpperCase())}).</div>
+           <div class="ok">Verified offline license key for <strong>${escHtml(record.email)}</strong> (${escHtml(record.tier.toUpperCase())}).</div>
            <div class="token-box" id="tok">${escHtml(record.token)}</div>
            <button type="button" id="copyBtn">Copy Key</button>
-           <p class="muted" style="margin-top:16px">Open the Tickerline extension in Chrome -> License key -> paste &amp; click Activate.</p>
+           <p class="muted" style="margin-top:16px">Open the Tickerline extension in Chrome &rarr; <strong>Kit &amp; License</strong> tab &rarr; paste your key &amp; click <strong>Activate</strong>.</p>
            <script>document.getElementById('copyBtn').onclick=()=>{navigator.clipboard.writeText(document.getElementById('tok').textContent);document.getElementById('copyBtn').textContent='Copied!';};</script>`,
         ),
       );

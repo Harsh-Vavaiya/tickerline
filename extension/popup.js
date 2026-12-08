@@ -22,12 +22,18 @@
     color: $('color'), textColor: $('textColor'), accent: $('accent'),
     opacity: $('opacity'), opacityVal: $('opacityVal'),
     unmirror: $('unmirror'), qrUrl: $('qrUrl'), qrPos: $('qrPos'),
+    qrUrlLabel: $('qrUrlLabel'), qrPosLabel: $('qrPosLabel'), qrHint: $('qrHint'),
     templateList: $('templateList'), templateSwatches: $('templateSwatches'), templateNote: $('templateNote'),
     pickLogo: $('pickLogo'), logoFile: $('logoFile'), logoThumb: $('logoThumb'), clearLogo: $('clearLogo'),
+    profilesHeading: $('profilesHeading'),
     profileList: $('profileList'), profileName: $('profileName'), saveProfile: $('saveProfile'), deleteProfile: $('deleteProfile'),
     exportKit: $('exportKit'), importKit: $('importKit'), kitFile: $('kitFile'), shareApp: $('shareApp'),
     licenseDetails: $('licenseDetails'), licenseSummary: $('licenseSummary'), licenseKey: $('licenseKey'),
     activateLicense: $('activateLicense'), licenseStatus: $('licenseStatus'), upgradeLink: $('upgradeLink'),
+    upgradeBanner: $('upgradeBanner'), upgradeMsg: $('upgradeMsg'),
+    upgradeKeyBtn: $('upgradeKeyBtn'), upgradeBannerLink: $('upgradeBannerLink'),
+    tabBtnLook: $('tabBtnLook'), tabBtnText: $('tabBtnText'), tabBtnKit: $('tabBtnKit'),
+    tabLook: $('tabLook'), tabText: $('tabText'), tabKit: $('tabKit'),
     preview: $('preview'),
     cfgStatus: $('cfgStatus'), support: $('support'),
   };
@@ -62,20 +68,67 @@
     return !L || L.canUseTemplate(id, licenseRes);
   }
 
-  function promptUpgrade(label) {
-    status(`${label} is a Pro feature — activate a key or upgrade below.`, true);
-    if (el.licenseDetails) {
-      el.licenseDetails.open = true;
-      el.licenseDetails.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  function switchTab(name) {
+    const map = [
+      ['look', el.tabBtnLook, el.tabLook],
+      ['text', el.tabBtnText, el.tabText],
+      ['kit', el.tabBtnKit, el.tabKit],
+    ];
+    for (const [k, btn, panel] of map) {
+      const active = k === name;
+      if (btn) btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (panel) panel.hidden = !active;
     }
-    if (el.licenseKey) el.licenseKey.focus();
+  }
+
+  function promptUpgrade(label) {
+    if (el.upgradeBanner && el.upgradeMsg) {
+      el.upgradeMsg.textContent = `${label} is a Pro feature.`;
+      el.upgradeBanner.hidden = false;
+    } else {
+      status(`${label} is a Pro feature — activate a key in Kit & License.`, true);
+    }
   }
 
   function status(msg, isError) {
+    if (!el.cfgStatus) return;
     el.cfgStatus.textContent = msg || '';
-    el.cfgStatus.style.color = isError ? '#c0392b' : '';
+    el.cfgStatus.classList.toggle('is-error', !!isError);
+    el.cfgStatus.hidden = !msg;
     clearTimeout(statusTimer);
-    if (msg) statusTimer = setTimeout(() => (el.cfgStatus.textContent = ''), 4000);
+    if (msg) {
+      statusTimer = setTimeout(() => {
+        el.cfgStatus.textContent = '';
+        el.cfgStatus.hidden = true;
+      }, 4000);
+    }
+  }
+
+  function updateQrHint() {
+    if (!el.qrHint || !state) return;
+    const raw = (el.qrUrl ? el.qrUrl.value : state.qrUrl || '').trim();
+    if (!raw) {
+      el.qrHint.textContent = '';
+      el.qrHint.className = 'caption';
+      el.qrHint.hidden = true;
+      return;
+    }
+    el.qrHint.hidden = false;
+    const pos = el.qrPos ? el.qrPos.value : state.qrPos || 'bottom-right';
+    const targetBar = pos.includes('top') ? state.top : state.bottom;
+    if (!/^https?:\/\//i.test(raw)) {
+      el.qrHint.textContent = 'Start with https:// so phones open it directly as a link.';
+      el.qrHint.className = 'caption hint-warn';
+    } else if (raw.length > 64) {
+      el.qrHint.textContent = `Long URL (${raw.length} chars) makes a dense QR — shorter links scan better on calls.`;
+      el.qrHint.className = 'caption hint-warn';
+    } else if (pos.endsWith('-text') && targetBar && targetBar.mode === 'scroll') {
+      el.qrHint.textContent = '"Beside text" docks to the strip edge while scrolling; switch Motion to Static/Rotate to place inline.';
+      el.qrHint.className = 'caption';
+    } else {
+      el.qrHint.textContent = 'QR active — scannable on phone cameras even through Meet compression.';
+      el.qrHint.className = 'caption';
+    }
   }
 
   // "rate" is seconds per item when rotating, pixels per second when scrolling.
@@ -127,6 +180,7 @@
       applyRateUi(name);
     }
     showLogo();
+    updateQrHint();
   }
 
   function readBar(name) {
@@ -183,6 +237,7 @@
       f.trackingVal.textContent = bar.tracking.toFixed(2);
       if (modeChanged) applyRateUi(name);
     }
+    updateQrHint();
   }
 
   function flushSave() {
@@ -283,23 +338,60 @@
     save(true);
   }
 
-  // Placeholder "camera" so the preview shows layout without asking for camera access.
+  // Warm studio-lit room illustration so the preview reflects real glass/overlay contrast.
   function drawScene(ctx, w, h) {
     if (!sceneCanvas || sceneCanvas.width !== w || sceneCanvas.height !== h) {
       sceneCanvas = document.createElement('canvas');
       sceneCanvas.width = w;
       sceneCanvas.height = h;
       const sctx = sceneCanvas.getContext('2d', { alpha: false });
-      sctx.fillStyle = '#2b3036';
+      const bg = sctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#1e2733');
+      bg.addColorStop(0.55, '#2b3440');
+      bg.addColorStop(1, '#362d2a');
+      sctx.fillStyle = bg;
       sctx.fillRect(0, 0, w, h);
-      sctx.fillStyle = '#353b42';
-      sctx.fillRect(w * 0.62, h * 0.12, w * 0.22, h * 0.42); // a picture frame on the wall
-      sctx.fillStyle = '#8a9097';
+
+      // Soft daylight glow from left window
+      const glow = sctx.createRadialGradient(w * 0.18, h * 0.25, 10, w * 0.18, h * 0.25, w * 0.45);
+      glow.addColorStop(0, 'rgba(255, 224, 185, 0.24)');
+      glow.addColorStop(1, 'rgba(255, 224, 185, 0)');
+      sctx.fillStyle = glow;
+      sctx.fillRect(0, 0, w, h);
+
+      // Framed wall art & warm wood shelf
+      sctx.fillStyle = '#3d4652';
+      sctx.fillRect(w * 0.68, h * 0.14, w * 0.18, h * 0.34);
+      sctx.fillStyle = '#536273';
+      sctx.fillRect(w * 0.70, h * 0.17, w * 0.14, h * 0.28);
+      sctx.fillStyle = '#4f3b30';
+      sctx.fillRect(w * 0.06, h * 0.62, w * 0.24, h * 0.04);
+
+      // Natural illustrated caller bust
+      const shirt = sctx.createLinearGradient(w * 0.32, h * 0.62, w * 0.68, h);
+      shirt.addColorStop(0, '#36587a');
+      shirt.addColorStop(1, '#1f364d');
+      sctx.fillStyle = shirt;
       sctx.beginPath();
-      sctx.arc(w / 2, h * 0.42, h * 0.13, 0, Math.PI * 2);
+      sctx.ellipse(w * 0.5, h * 1.0, w * 0.22, h * 0.37, 0, Math.PI, 0);
       sctx.fill();
+
+      // Neck & collar
+      sctx.fillStyle = '#c88f6b';
+      sctx.fillRect(w * 0.465, h * 0.55, w * 0.07, h * 0.13);
+
+      // Hair back & face
+      sctx.fillStyle = '#241c1a';
       sctx.beginPath();
-      sctx.ellipse(w / 2, h * 0.95, w * 0.2, h * 0.34, 0, Math.PI, 0);
+      sctx.arc(w * 0.5, h * 0.41, h * 0.145, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.fillStyle = '#d99e79';
+      sctx.beginPath();
+      sctx.arc(w * 0.5, h * 0.44, h * 0.125, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.fillStyle = '#241c1a';
+      sctx.beginPath();
+      sctx.ellipse(w * 0.5, h * 0.34, h * 0.125, h * 0.06, 0, Math.PI, 0);
       sctx.fill();
     }
     ctx.drawImage(sceneCanvas, 0, 0);
@@ -313,15 +405,17 @@
     return topScroll || botScroll;
   }
 
+  const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const previewCtx = el.preview.getContext('2d', { alpha: false });
   function loop() {
     requestAnimationFrame(loop);
-    const nowMs = Date.now();
+    const reduceMotion = !!(reducedMotionQuery && reducedMotionQuery.matches);
+    const nowMs = reduceMotion ? 0 : Date.now();
     const guides = el.guides.checked;
-    if (state && !isScrollingPreview()) {
-      const topIdx = state.enabled && R.rotateIndex ? R.rotateIndex(state.top, nowMs) : 0;
-      const botIdx = state.enabled && R.rotateIndex ? R.rotateIndex(state.bottom, nowMs) : 0;
-      const key = `${previewVer}|${guides ? 1 : 0}|${topIdx}|${botIdx}`;
+    if (reduceMotion || (state && !isScrollingPreview())) {
+      const topIdx = state && state.enabled && R.rotateIndex ? R.rotateIndex(state.top, nowMs) : 0;
+      const botIdx = state && state.enabled && R.rotateIndex ? R.rotateIndex(state.bottom, nowMs) : 0;
+      const key = `${previewVer}|${guides ? 1 : 0}|${topIdx}|${botIdx}|${reduceMotion ? 1 : 0}`;
       if (key === lastPreviewKey) return;
       lastPreviewKey = key;
     } else {
@@ -422,16 +516,21 @@
     if (el.pickLogo) {
       el.pickLogo.textContent = locked && !hasPro('logo') ? 'Choose logo (PRO)' : 'Choose logo';
     }
-    if (el.qrUrl && el.qrUrl.previousElementSibling) {
-      el.qrUrl.previousElementSibling.textContent =
+    if (el.qrUrlLabel) {
+      el.qrUrlLabel.textContent =
         locked && !hasPro('qr')
-          ? 'QR badge link (PRO — booking or site)'
-          : 'QR badge link (optional — booking or site)';
+          ? 'QR badge link (PRO · booking or site)'
+          : 'QR badge link (booking or site)';
     }
-    const profilesHeading = el.profileList && el.profileList.closest('section') && el.profileList.closest('section').querySelector('h2');
-    if (profilesHeading) {
-      profilesHeading.textContent = locked && !hasPro('profiles') ? 'Profiles & Brand Kit (PRO)' : 'Profiles & Brand Kit';
+    if (el.qrPosLabel) {
+      el.qrPosLabel.textContent = locked && !hasPro('qr') ? 'QR position (PRO)' : 'QR position';
     }
+    if (el.profilesHeading) {
+      el.profilesHeading.textContent = locked && !hasPro('profiles') ? 'Profiles & Brand Kit (PRO)' : 'Profiles & Brand Kit';
+    }
+    if (el.saveProfile) el.saveProfile.textContent = locked && !hasPro('profiles') ? 'Save (PRO)' : 'Save';
+    if (el.exportKit) el.exportKit.textContent = locked && !hasPro('brand_kit') ? 'Export Kit (PRO)' : 'Export Kit';
+    if (el.importKit) el.importKit.textContent = locked && !hasPro('brand_kit') ? 'Import Kit (PRO)' : 'Import Kit';
   }
 
   function wireTemplates() {
@@ -492,7 +591,7 @@
     el.profileList.textContent = '';
     const blank = document.createElement('option');
     blank.value = '';
-    blank.textContent = names.length ? '— switch profile —' : '— no saved profiles —';
+    blank.textContent = names.length ? 'Switch profile...' : 'No saved profiles';
     el.profileList.appendChild(blank);
     for (const n of names) {
       const o = document.createElement('option');
@@ -598,9 +697,9 @@
 
   async function wireLicense() {
     if (!L || !el.licenseSummary) return;
-    if (L.CHECKOUT_URL && el.upgradeLink) {
-      el.upgradeLink.href = L.CHECKOUT_URL;
-      el.upgradeLink.hidden = false;
+    if (L.CHECKOUT_URL) {
+      if (el.upgradeLink) { el.upgradeLink.href = L.CHECKOUT_URL; el.upgradeLink.hidden = false; }
+      if (el.upgradeBannerLink) { el.upgradeBannerLink.href = L.CHECKOUT_URL; el.upgradeBannerLink.hidden = false; }
     }
     const saved = (await chrome.storage.local.get(L.STORAGE_KEY))[L.STORAGE_KEY];
     if (saved && el.licenseKey) el.licenseKey.value = saved;
@@ -608,8 +707,8 @@
     const refresh = async (token, persistOnDowngrade = false) => {
       if (!token) {
         licenseRes = null;
-        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier — Upgrade to Pro' : 'Pro & Team unlocked (Beta)';
-        el.licenseStatus.textContent = 'Verified offline — zero network requests.';
+        el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier · Upgrade to Pro' : 'Pro & Team unlocked (Beta)';
+        el.licenseStatus.textContent = 'Verified offline. Zero network requests.';
       } else {
         const res = await L.verifyToken(token);
         licenseRes = res;
@@ -617,6 +716,7 @@
           const tierLabel = res.tier === 'team' ? `Team (${res.seats || 1} seats)` : 'Pro';
           el.licenseSummary.textContent = `${tierLabel} active`;
           el.licenseStatus.textContent = res.email ? `Licensed to ${res.email}` : 'License verified offline.';
+          if (el.upgradeBanner) el.upgradeBanner.hidden = true;
         } else if (res.reason === 'unconfigured') {
           el.licenseSummary.textContent = 'Pro & Team unlocked (Beta)';
           el.licenseStatus.textContent = 'Offline key verifier ready; beta unlocked.';
@@ -637,6 +737,7 @@
         if (changed) {
           state = sanitized;
           fillForm();
+          syncTemplateUi();
           await loadLogoBitmap();
           previewVer += 1;
           if (persistOnDowngrade) save(true);
@@ -661,6 +762,17 @@
     fillForm();
     wireTemplates();
     wireSupport();
+    if (el.tabBtnLook) el.tabBtnLook.addEventListener('click', () => switchTab('look'));
+    if (el.tabBtnText) el.tabBtnText.addEventListener('click', () => switchTab('text'));
+    if (el.tabBtnKit) el.tabBtnKit.addEventListener('click', () => switchTab('kit'));
+    if (el.upgradeKeyBtn) {
+      el.upgradeKeyBtn.addEventListener('click', () => {
+        if (el.upgradeBanner) el.upgradeBanner.hidden = true;
+        switchTab('kit');
+        if (el.licenseDetails) el.licenseDetails.open = true;
+        if (el.licenseKey) el.licenseKey.focus();
+      });
+    }
     await wireProfilesAndKits();
     await wireLicense();
     if (L && typeof L.sanitizeForTier === 'function') {

@@ -356,6 +356,7 @@
       out[key] = Object.assign({}, cur[key], tpl.cfg[key], {
         items: (cur[key] && cur[key].items) || undefined,
         enabled: cur[key] && cur[key].enabled !== undefined ? cur[key].enabled : true,
+        mode: (cur[key] && cur[key].mode) || tpl.cfg[key].mode,
         speed: cur[key] && cur[key].speed,
         seconds: cur[key] && cur[key].seconds,
       });

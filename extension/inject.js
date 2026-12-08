@@ -402,7 +402,7 @@
     ctx.closePath();
   }
 
-  function drawBadge(ctx, w, h, on, alpha) {
+  function drawBadge(ctx, w, h, on, alpha, badgeTop) {
     const fs = Math.max(9, Math.min(15, Math.round(h * 0.052)));
     const inset = Math.max(5, Math.round(h * 0.03));
     const padX = Math.round(fs * 0.7);
@@ -417,18 +417,19 @@
     ctx.textAlign = 'left';
     const bw = padX + dot + gap + ctx.measureText(label).width + padX;
     const bh = Math.round(fs * 1.9);
+    const y = Math.max(inset, Math.min(Math.round(badgeTop ?? inset), Math.max(inset, h - bh - inset)));
 
     ctx.fillStyle = 'rgba(14, 16, 18, 0.72)';
-    roundRect(ctx, inset, inset, bw, bh, bh / 2);
+    roundRect(ctx, inset, y, bw, bh, bh / 2);
     ctx.fill();
 
     ctx.fillStyle = on ? '#0A84FF' : '#9AA0A5';
     ctx.beginPath();
-    ctx.arc(inset + padX + dot / 2, inset + bh / 2, dot / 2, 0, Math.PI * 2);
+    ctx.arc(inset + padX + dot / 2, y + bh / 2, dot / 2, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#F2F4F5';
-    ctx.fillText(label, inset + padX + dot + gap, inset + bh / 2);
+    ctx.fillText(label, inset + padX + dot + gap, y + bh / 2);
     ctx.restore();
   }
 
@@ -503,7 +504,19 @@
       if (overlayCompositor) overlayCompositor.draw(ctx, w, h, cfg, logo, nowMs);
       else R.draw(ctx, w, h, cfg, logo, nowMs);
     }
-    if (alpha > 0) drawBadge(ctx, w, h, wantStrip, alpha);
+    if (alpha > 0) {
+      const inset = Math.max(5, Math.round(h * 0.03));
+      const topBlocked =
+        wantStrip &&
+        cfg.top &&
+        cfg.top.enabled &&
+        cfg.top.yPct < 20 &&
+        cfg.top.xPct < 30;
+      const badgeTop = topBlocked
+        ? Math.round(h * ((cfg.top.yPct + cfg.top.heightPct) / 100)) + Math.max(4, Math.round(h * 0.015))
+        : inset;
+      drawBadge(ctx, w, h, wantStrip, alpha, badgeTop);
+    }
     if (key) paintKeys.set(el, key);
   }
 

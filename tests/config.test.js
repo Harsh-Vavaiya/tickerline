@@ -62,10 +62,17 @@ describe('templates', () => {
       expect(C.applyTemplate(current, 'terminal').logo).toBe(LOGO);
     });
 
-    it('keeps your motion timings', () => {
+    it('keeps your motion timings and explicit motion mode', () => {
       const out = R.normalize(C.applyTemplate(current, 'studio'));
       expect(out.bottom.speed).toBe(123);
       expect(out.bottom.seconds).toBe(9);
+      const customMode = {
+        top: { items: ['Top'], mode: 'scroll' },
+        bottom: { items: ['Bot'], mode: 'static' },
+      };
+      const kept = R.normalize(C.applyTemplate(customMode, 'keynote'));
+      expect(kept.top.mode).toBe('scroll');
+      expect(kept.bottom.mode).toBe('static');
     });
 
     it('takes the look from the template', () => {

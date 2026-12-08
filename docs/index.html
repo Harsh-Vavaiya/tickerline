@@ -11,7 +11,7 @@
     --fg: #ECEEF0; --muted: #9AA0A6; --accent: #0A84FF;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
   body {
     margin: 0; background: var(--ink); color: var(--fg);
     font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -30,10 +30,10 @@
   a { color: var(--accent); }
   .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 8px; }
   .btn {
-    display: inline-block; padding: 11px 18px; border-radius: 9px; text-decoration: none;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 9px; text-decoration: none;
     font-weight: 600; font-size: 15px; border: 1px solid var(--line); color: var(--fg); background: var(--ink-2);
   }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary { background: #0066CC; border-color: #0066CC; color: #fff; }
   .btn:hover { border-color: var(--muted); }
   .shot { margin: 30px 0 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0f1114; }
   .shot svg { display: block; width: 100%; height: auto; }
@@ -44,7 +44,8 @@
   .card b { display: block; margin-bottom: 4px; font-size: 14.5px; }
   .card span { color: var(--muted); font-size: 14px; }
   footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 0 60px; color: var(--muted); font-size: 14px; }
-  footer a { margin-right: 16px; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
   code { background: var(--ink-2); padding: 1px 5px; border-radius: 4px; font-size: 13.5px; }
 </style>
 </head>
@@ -68,9 +69,8 @@
 
   <h2>Your name on your camera,<br />where people actually look.</h2>
   <p class="lede">
-    Tickerline draws a broadcast-style strip over your own video in Google Meet. Your name and role,
-    a number, a website — so nobody has to squint at a participant label or ask you to drop your
-    details in the chat again.
+    Tickerline draws a broadcast strip over your video in Google Meet. Show your name, role,
+    phone, and booking link right on your tile.
   </p>
 
   <div class="cta">
@@ -79,89 +79,116 @@
     <a class="btn" href="terms.html">Terms</a>
     <a class="btn" href="privacy.html">Privacy</a>
   </div>
-  <p class="muted" style="font-size:14.5px">Core strip is free. Optional Pro &amp; Team plans unlock Liquid Glass, all 15 looks, logos, QR badges &amp; Brand Kits.</p>
+  <p class="muted" style="font-size:14.5px">Core strip is free. Pro &amp; Team plans add Liquid Glass, all 15 looks, logos, QR badges &amp; Brand Kits.</p>
 </header>
 
 <div class="shot">
-  <!-- A drawing of the result, not a screenshot: honest about being an illustration. -->
-  <svg viewBox="0 0 760 400" role="img" aria-label="Illustration of a video tile with a Tickerline strip showing an example name and contact details">
+  <svg viewBox="0 0 760 400" role="img" aria-label="Studio call tile showing a blurred room background with crisp Liquid Glass top and bottom Tickerline strips, company mark, and scannable QR badge">
     <defs>
-      <linearGradient id="room" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#5D6773"/><stop offset=".55" stop-color="#8C98A5"/><stop offset="1" stop-color="#4A525C"/>
+      <radialGradient id="studioBg" cx="35%" cy="32%" r="80%">
+        <stop offset="0" stop-color="#3E4C5E"/><stop offset=".5" stop-color="#27313D"/><stop offset="1" stop-color="#141920"/>
+      </radialGradient>
+      <radialGradient id="bokeh1" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="rgba(56,189,248,0.22)"/><stop offset="1" stop-color="rgba(56,189,248,0)"/>
+      </radialGradient>
+      <radialGradient id="bokeh2" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="rgba(255,214,153,0.16)"/><stop offset="1" stop-color="rgba(255,214,153,0)"/>
+      </radialGradient>
+      <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#D7A484"/><stop offset="1" stop-color="#B67D5C"/>
       </linearGradient>
-      <linearGradient id="person" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#2F3338"/><stop offset="1" stop-color="#1B1E22"/>
+      <linearGradient id="jacket" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#1F2530"/><stop offset="1" stop-color="#12161D"/>
+      </linearGradient>
+      <linearGradient id="liqBody" x1="0" y1="0" x2="0.25" y2="1">
+        <stop offset="0" stop-color="rgba(16,20,28,0.72)"/><stop offset="0.5" stop-color="rgba(16,20,28,0.44)"/><stop offset="1" stop-color="rgba(16,20,28,0.68)"/>
+      </linearGradient>
+      <linearGradient id="liqRim" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="rgba(255,255,255,0.58)"/><stop offset="0.5" stop-color="rgba(56,189,248,0.28)"/><stop offset="1" stop-color="rgba(255,255,255,0.42)"/>
       </linearGradient>
     </defs>
-    <rect width="760" height="400" fill="url(#room)"/>
-    <rect x="470" y="40" width="190" height="150" fill="rgba(255,255,255,.10)"/>
-    <circle cx="380" cy="186" r="54" fill="url(#person)"/>
-    <ellipse cx="380" cy="410" rx="150" ry="140" fill="url(#person)"/>
+    <rect width="760" height="400" fill="url(#studioBg)"/>
+    <circle cx="590" cy="110" r="130" fill="url(#bokeh1)"/>
+    <circle cx="150" cy="145" r="110" fill="url(#bokeh2)"/>
+    <rect x="520" y="54" width="165" height="210" rx="8" fill="rgba(255,255,255,0.045)" stroke="rgba(255,255,255,0.06)"/>
+    <circle cx="380" cy="174" r="56" fill="#181A20"/>
+    <circle cx="380" cy="182" r="46" fill="url(#skin)"/>
+    <path d="M334 176c4-28 24-44 48-44 26 0 44 18 46 44-10-16-24-22-46-22-22 0-36 7-48 22z" fill="#181A20"/>
+    <rect x="364" y="220" width="32" height="30" rx="10" fill="#B67D5C"/>
+    <path d="M236 400c14-96 64-150 144-150s130 54 144 150z" fill="url(#jacket)"/>
+    <path d="M352 250l28 42 28-42" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
     <g>
-      <rect x="22" y="22" width="716" height="44" rx="22" fill="rgba(11,11,13,.58)"/>
-      <text x="380" y="50" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif" font-size="20" font-weight="600">Northwind Studio</text>
+      <rect x="76" y="18" width="608" height="44" rx="22" fill="url(#liqBody)" stroke="url(#liqRim)" stroke-width="1.5"/>
+      <rect x="94" y="29" width="22" height="22" rx="6" fill="#0A84FF"/>
+      <path d="M100 40h10M105 35v10" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="380" y="46" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif" font-size="19" font-weight="600">Northwind Studio</text>
     </g>
     <g>
-      <rect x="22" y="320" width="716" height="44" rx="22" fill="rgba(11,11,13,.58)"/>
-      <text x="380" y="348" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif" font-size="19" font-weight="500">Alex Rivera · Product Design  ·  +1 555 0100  ·  northwind.example</text>
+      <rect x="76" y="330" width="608" height="46" rx="23" fill="url(#liqBody)" stroke="url(#liqRim)" stroke-width="1.5"/>
+      <text x="358" y="359" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif" font-size="17" font-weight="500">Maya Lin · Staff Designer  ·  +1 415 555 0148  ·  northwind.design</text>
+      <rect x="640" y="337" width="32" height="32" rx="5" fill="#fff"/>
+      <rect x="644" y="341" width="8" height="8" fill="#0B0B0D"/>
+      <rect x="660" y="341" width="8" height="8" fill="#0B0B0D"/>
+      <rect x="644" y="357" width="8" height="8" fill="#0B0B0D"/>
+      <rect x="655" y="352" width="5" height="5" fill="#0B0B0D"/>
+      <rect x="662" y="359" width="6" height="6" fill="#0B0B0D"/>
     </g>
   </svg>
 </div>
-<p class="muted" style="font-size:13.5px">Illustration of the result. The strip scrolls, and sits on the frames the call actually receives.</p>
+<p class="muted" style="font-size:13.5px">Blurred background, crisp Liquid Glass strip, company logo, and crop-safe QR badge.</p>
 
 <h3>Why it stays readable when other overlays smear</h3>
 <p>
-  Meet runs your camera through its own background blur before sending it. Anything drawn before that
-  gets blurred along with the background, which is why overlays usually come out muddy.
+  Google Meet blurs your background before sending video. Overlays drawn earlier get blurred with your room.
 </p>
 <p>
-  Tickerline draws <em>after</em> Meet's effects, onto the frames actually being sent. Your text stays
-  crisp over a blurred background. There is no AI model involved, and the cost is under a millisecond
-  per frame.
+  Tickerline draws <em>after</em> Meet applies effects, directly onto outgoing frames. Text stays sharp over any blur under 1 ms per frame.
 </p>
 
 <div class="grid">
   <div class="card"><b>A real ticker</b><span>Scrolling, static, or rotating between lines.</span></div>
   <div class="card"><b>Liquid Glass + 15 looks</b><span>Optical glass, Keynote, Newsdesk London, Swiss Grid, Tokyo, Paris, Nordic, and more.</span></div>
   <div class="card"><b>Logo &amp; QR link</b><span>Your logo and a scannable booking or website QR code right in the bar.</span></div>
-  <div class="card"><b>Profiles &amp; Brand Kits</b><span>Switch setups in one click or export a preset for your whole team.</span></div>
+  <div class="card"><b>Profiles &amp; Brand Kits</b><span>Switch setups in one click, or export a team preset.</span></div>
   <div class="card"><b>Your own view matches</b><span>Un-mirrored, so you see what the call sees.</span></div>
   <div class="card"><b>Nothing leaves your computer</b><span>No server, no network requests, no account.</span></div>
 </div>
 
 <h3 id="pricing">Pricing</h3>
 <div class="grid">
-  <div class="card"><b>Free &mdash; $0</b><span>Blur-proof camera strip, text bars, and 4 classic looks.</span></div>
-  <div class="card"><b>Pro &mdash; $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span></div>
-  <div class="card"><b>Pro Lifetime &mdash; $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span></div>
-  <div class="card"><b>Team &mdash; $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span></div>
+  <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, text bars, and 4 classic looks.</span></div>
+  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span></div>
+  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span></div>
+  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span></div>
 </div>
-<p class="muted" style="font-size:14px">Pro &amp; Team plans issue an offline Ed25519 license key verified locally in your browser (zero tracking). 14-day refund policy. See <a href="terms.html">Terms &amp; Pricing</a>.</p>
+<p class="muted" style="font-size:14px">Pro &amp; Team plans issue an offline license key verified in Chrome. 14-day refund policy. See <a href="terms.html">Terms &amp; Pricing</a>.</p>
 
 <h3 id="install">Install</h3>
 <p>
   <!-- Replace with the Chrome Web Store link once the listing is live. -->
-  Coming soon to the Chrome Web Store (submission scheduled December 2026). Until then you can load it yourself: download the latest
-  <a href="https://github.com/Harsh-Vavaiya/tickerline/releases">release</a>, unzip it, open <code>chrome://extensions</code>, turn on
-  Developer mode, and choose <em>Load unpacked</em>.
+  Chrome Web Store launch is coming December 2026. To install now, download the latest
+  <a href="https://github.com/Harsh-Vavaiya/tickerline/releases">release</a> and unzip it. Then open <code>chrome://extensions</code>, enable
+  Developer mode, and click <em>Load unpacked</em>.
 </p>
 
 <h3>Known limits, up front</h3>
 <ul>
-  <li>Chrome and Edge only — it relies on insertable streams.</li>
+  <li>Chrome and Edge only (requires Insertable Streams).</li>
   <li>Google Meet only for now.</li>
-  <li>Settings live on the computer you set them up on. There is no sync and no backup file.</li>
-  <li>The “glass” and “liquid glass” surfaces use optical highlights and translucency rather than sampling live background pixels.</li>
+  <li>Settings stay in Chrome on your machine. Export a Brand Kit JSON file anytime to back up a setup.</li>
+  <li>Glass and Liquid Glass surfaces use optical highlights rather than live background pixel blur.</li>
 </ul>
 
 <footer>
-  <a href="terms.html">Terms &amp; Pricing</a>
-  <a href="privacy.html">Privacy</a>
-  <a href="mailto:harshvavaiya+tickerline@gmail.com">Email</a>
-  <a href="https://github.com/Harsh-Vavaiya/tickerline/issues">Support</a>
-  <a href="https://github.com/Harsh-Vavaiya/tickerline">Source</a>
-  <a href="https://buymeacoffee.com/hrpatelishd">Buy me a coffee</a>
-  <p style="margin-top:14px">Not affiliated with Google. Google Meet is a trademark of Google LLC.</p>
+  <div class="links">
+    <a href="terms.html">Terms &amp; Pricing</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="mailto:harshvavaiya+tickerline@gmail.com">Email</a>
+    <a href="https://github.com/Harsh-Vavaiya/tickerline/issues">Support</a>
+    <a href="https://github.com/Harsh-Vavaiya/tickerline">Source</a>
+    <a href="https://buymeacoffee.com/hrpatelishd">Buy me a coffee</a>
+  </div>
+  <p style="margin-top:10px">Not affiliated with Google. Google Meet is a trademark of Google LLC.</p>
 </footer>
 
 </div>

@@ -18,3 +18,13 @@ ts	id	event	commit	hash	note	result
 2026-12-08T06:23:25Z	entitlement-model	sync	b328eaf	42f01b0bee7dafb7	Added cross-revocation linking, next_billing_date support, GET /claim PII check, HTML 429, and subscription.cancelled period-end behavior	holds
 2026-12-08T06:23:25Z	suite-contracts	run	b328eaf	9176198fb7eea9fe	exit 0, 1.7 s	holds
 2026-12-08T06:23:27Z	suite-contracts	sync	b328eaf	9176198fb7eea9fe	Updated inject.js WeakMap wrapper + frame close order + popup.js SVG/tier sync; all 127 Vitest tests pass	holds
+2026-12-08T06:43:58Z	entitlement-model	run	735a476	b6b19e05631f83c3	exit 0, 0.2 s	holds
+2026-12-08T06:43:58Z	suite-contracts	run	735a476	c59458f63a1978c4	exit 1, 1.7 s	broken
+2026-12-08T06:44:12Z	entitlement-model	run	735a476	b6b19e05631f83c3	exit 0, 0.2 s	holds
+2026-12-08T06:44:12Z	suite-contracts	run	735a476	c59458f63a1978c4	exit 0, 1.6 s	holds
+2026-12-08T06:44:28Z	entitlement-model	sync	735a476	b6b19e05631f83c3	Reviewed billing/src/worker.js UI/copy edits and extension/strip.js, config.js, inject.js, popup.{html,js} Round 2 fixes; entitlement, Ed25519 signing, KV key linking, and revocation model unchanged and check.mjs passes	holds
+2026-12-08T06:44:28Z	suite-contracts	sync	735a476	c59458f63a1978c4	Reviewed all Round 2 UI/UX, QR safe-zone, mode preservation, and badge offset edits; all 12 test files / 128 Vitest tests pass	holds
+2026-12-08T06:46:38Z	entitlement-model	run	735a476	b6b19e05631f83c3	exit 0, 0.2 s	holds
+2026-12-08T06:46:38Z	suite-contracts	run	735a476	c59458f63a1978c4	exit 0, 1.9 s	holds
+2026-12-08T06:46:40Z	entitlement-model	sync	735a476	b6b19e05631f83c3	Verified final Round 2 copy/UI polish in extension/popup.{html,js} and docs/index.html; model untouched and passes	holds
+2026-12-08T06:46:41Z	suite-contracts	sync	735a476	c59458f63a1978c4	Verified final Round 2 copy/UI polish; all 12 test files / 128 Vitest tests pass	holds
