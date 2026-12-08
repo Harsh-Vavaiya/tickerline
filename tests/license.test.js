@@ -66,4 +66,52 @@ describe('MeetStripLicense (offline Ed25519)', () => {
       expect(C.templateById(id), id).not.toBeNull();
     }
   });
+
+  it('freezes MeetStripLicense API and embeds production SPKI public key', () => {
+    expect(Object.isFrozen(L)).toBe(true);
+    expect(typeof L.PUBLIC_KEY_SPKI_B64).toBe('string');
+    expect(L.PUBLIC_KEY_SPKI_B64.length).toBeGreaterThan(20);
+  });
+
+  it('rejects tampered tier, negative/NaN exp, and oversized tokens', async () => {
+    const badTier = sign({ tier: 'enterprise', email: 'a@b.com', seats: 99, exp: null });
+    expect((await L.verifyToken(badTier, Date.now(), pubB64)).reason).toBe('invalid');
+
+    const badExp = sign({ tier: 'pro', exp: -5 });
+    expect((await L.verifyToken(badExp, Date.now(), pubB64)).reason).toBe('invalid');
+    const boolExp = sign({ tier: 'pro', exp: false });
+    expect((await L.verifyToken(boolExp, Date.now(), pubB64)).reason).toBe('invalid');
+    const emptyExp = sign({ tier: 'pro', exp: '' });
+    expect((await L.verifyToken(emptyExp, Date.now(), pubB64)).reason).toBe('invalid');
+
+    const huge = `TL1.${'a'.repeat(5000)}.${'b'.repeat(90)}`;
+    expect((await L.verifyToken(huge, Date.now(), pubB64)).reason).toBe('format');
+  });
+
+  it('enforces tier locks and sanitizeForTier when enforce=true', () => {
+    expect(L.isProActive(null, true)).toBe(false);
+    expect(L.tierFor(null, true)).toBe('free');
+    expect(L.canUse('qr', null, true)).toBe(false);
+    expect(L.canUseTemplate('liquid', null, true)).toBe(false);
+    expect(L.canUseTemplate('keynote', null, true)).toBe(true);
+
+    const proRes = { valid: true, tier: 'pro', seats: 1 };
+    expect(L.canUse('qr', proRes, true)).toBe(true);
+    expect(L.canUse('team_seats', proRes, true)).toBe(false);
+    expect(L.canUse('team_seats', { valid: true, tier: 'team', seats: 5 }, true)).toBe(true);
+
+    const tampered = {
+      enabled: true,
+      qrUrl: 'https://cal.com/hacker',
+      logo: 'data:image/png;base64,AAAA',
+      top: { fill: 'liquid', items: ['Hi'] },
+      bottom: { fill: 'solid', items: ['Sub'] },
+    };
+    const sanitized = L.sanitizeForTier(tampered, null, true);
+    expect(sanitized.qrUrl).toBe('');
+    expect(sanitized.logo).toBeNull();
+    expect(sanitized.top.fill).toBe('glass');
+    expect(sanitized.bottom.fill).toBe('solid');
+    expect(L.sanitizeForTier(tampered, proRes, true)).toBe(tampered);
+  });
 });

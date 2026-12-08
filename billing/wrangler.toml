@@ -1,0 +1,26 @@
+name = "tickerline-billing"
+main = "src/worker.js"
+compatibility_date = "2024-09-23"
+
+[vars]
+DODO_ENV = "test"
+APP_NAME = "Tickerline"
+SUPPORT_EMAIL = "harshvavaiya+tickerline@gmail.com"
+# Test mode product map (active while DODO_ENV = "test"):
+PRODUCT_MAP_JSON = '{"pdt_0NtcMoNRkEnDsqoW9yeRX":{"tier":"pro","seats":1,"days":35,"label":"Pro Monthly","priceLabel":"$6 / mo"},"pdt_0NtcMoPK3RuHNNjAtRXiv":{"tier":"pro","seats":1,"days":365,"label":"Pro Annual","priceLabel":"$39 / year"},"pdt_0NtcMoR2aBYFLLcuaHAJP":{"tier":"pro","seats":1,"days":null,"label":"Pro Lifetime","priceLabel":"$49 once"},"pdt_0NtcMoSiqgGFk4Rat7eQq":{"tier":"team","seats":10,"days":35,"label":"Team (10 seats)","priceLabel":"$39 / mo"}}'
+# Live mode product map (uncomment & set DODO_ENV = "live" when deploying Live):
+# PRODUCT_MAP_JSON = '{"pdt_0NtcNLx2K8NdabxJknMjd":{"tier":"pro","seats":1,"days":35,"label":"Pro Monthly","priceLabel":"$6 / mo"},"pdt_0NtcNLz6kAYCjsPiQtVgp":{"tier":"pro","seats":1,"days":365,"label":"Pro Annual","priceLabel":"$39 / year"},"pdt_0NtcNM0rWOWmqAdUppuup":{"tier":"pro","seats":1,"days":null,"label":"Pro Lifetime","priceLabel":"$49 once"},"pdt_0NtcNM2U0wgm99kGx9iTn":{"tier":"team","seats":10,"days":35,"label":"Team (10 seats)","priceLabel":"$39 / mo"}}'
+
+# Create KV namespace with: npx wrangler kv namespace create BILLING_KV
+# Then uncomment and paste the id below:
+[[kv_namespaces]]
+binding = "BILLING_KV"
+id = "47cb51649cef417992c9d09f16851301"
+
+# Required secrets (set via `npx wrangler secret put <NAME>`, NEVER commit):
+# - TL_PRIV_KEY
+# - DODO_API_KEY
+# - DODO_WEBHOOK_SECRET
+# Optional secrets:
+# - RESEND_API_KEY
+# - EMAIL_FROM

@@ -153,6 +153,10 @@
         const t0 = performance.now();
         const w = frame.displayWidth;
         const h = frame.displayHeight;
+        if (!w || !h) {
+          controller.enqueue(frame);
+          return;
+        }
         try {
           if (!canvas || canvas.width !== w || canvas.height !== h) {
             canvas = new OffscreenCanvas(w, h);

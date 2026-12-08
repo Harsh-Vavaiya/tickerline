@@ -166,4 +166,29 @@ describe('outgoing peer-connection hooks', () => {
     spec.transform(fakeFrame, { enqueue: (f) => enqueued.push(f) });
     expect(enqueued).toEqual([fakeFrame]);
   });
+
+  it('passes zero-dimension frames straight through without throwing', async () => {
+    transformers.length = 0;
+    const pc = new RTCPeerConnection();
+    pc.addTrack(new FakeTrack({ kind: 'video' }));
+    const spec = transformers[0];
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          __meetStrip: 'cfg',
+          cfg: { enabled: true, top: { enabled: true, items: ['Acme'] }, bottom: { enabled: false } },
+          logoBlob: null,
+        },
+        origin: location.origin,
+      })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const enqueued = [];
+    const zeroFrame = { displayWidth: 0, displayHeight: 0, timestamp: 1000, close() {} };
+    spec.transform(zeroFrame, { enqueue: (f) => enqueued.push(f) });
+    expect(enqueued).toEqual([zeroFrame]);
+  });
 });

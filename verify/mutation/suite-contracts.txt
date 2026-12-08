@@ -1,0 +1,48 @@
+$ npm test
+mutate suite-contracts
+files billing/src/security.js
+planted 20 of 294 possible edits (sampled, seed 1, at most 20).
+killed    11. The check failed on a planted defect.
+survived  9. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     11 of 20 caught of the defects that ran, 55%.
+
+survivors. Each is a defect the check did not notice.
+  billing/src/security.js:59  word: 'empty_body' becomes 'string'
+  billing/src/security.js:62  word: 'missing_secret' becomes '-'
+  billing/src/security.js:74  word: 'timestamp_out_of_window' becomes 'empty_body'
+  billing/src/security.js:84  word: 'invalid_secret' becomes 'function'
+  billing/src/security.js:101  condition: comma <= 0 becomes false
+  billing/src/security.js:104  condition: version !== 'v1' || !sigB64 becomes false
+  billing/src/security.js:111  word: 'bad_signature' becomes 'missing_secret'
+  billing/src/security.js:119  word: 'team' becomes 'string'
+  billing/src/security.js:119  word: 'team' becomes 'missing_secret'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  billing/src/security.js:59  word: 'empty_body' becomes 'string'
+  killed    billing/src/security.js:61  word: 'string' becomes '-'. exit 1
+  killed    billing/src/security.js:61  word: 'string' becomes 'function'. exit 1
+  survived  billing/src/security.js:62  word: 'missing_secret' becomes '-'
+  killed    billing/src/security.js:65  word: 'webhook-id' becomes 'function'. exit 1
+  killed    billing/src/security.js:65  word: 'webhook-id' becomes 'string'. exit 1
+  survived  billing/src/security.js:74  word: 'timestamp_out_of_window' becomes 'empty_body'
+  survived  billing/src/security.js:84  word: 'invalid_secret' becomes 'function'
+  killed    billing/src/security.js:92  word: 'sign' becomes '_'. exit 1
+  killed    billing/src/security.js:92  word: 'sign' becomes 'empty_body'. exit 1
+  survived  billing/src/security.js:101  condition: comma <= 0 becomes false
+  killed    billing/src/security.js:103  number: 1 becomes 0. exit 1
+  survived  billing/src/security.js:104  condition: version !== 'v1' || !sigB64 becomes false
+  survived  billing/src/security.js:111  word: 'bad_signature' becomes 'missing_secret'
+  survived  billing/src/security.js:119  word: 'team' becomes 'string'
+  survived  billing/src/security.js:119  word: 'team' becomes 'missing_secret'
+  killed    billing/src/security.js:135  word: 'pkcs8' becomes 'string'. exit 1
+  killed    billing/src/security.js:135  word: 'pkcs8' becomes 'empty_body'. exit 1
+  killed    billing/src/security.js:137  word: 'Ed25519' becomes 'function'. exit 1
+  killed    billing/src/security.js:141  word: 'Ed25519' becomes '_'. exit 1

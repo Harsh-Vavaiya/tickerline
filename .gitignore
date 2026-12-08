@@ -1,6 +1,11 @@
 node_modules/
 build/
 *.zip
+.env
+.env.*
+.dev.vars
+**/.dev.vars
+secrets/
 
 # Store screenshots: uploaded to the Chrome Web Store, not published here.
 # They show personal details and come from real calls.

@@ -116,4 +116,13 @@ describe('bridge.js', () => {
     expect(second.logoKey).toBe(first.logoKey);
     expect(second.logoKey).toBeGreaterThan(0);
   });
+
+  it('blocks non-image data URLs (e.g. data:text/html) from turning into a logo Blob', async () => {
+    const htmlDataUrl = 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==';
+    const chrome = makeChromeMock({ [KEY]: { enabled: true, logo: htmlDataUrl } });
+    await loadBridge(chrome);
+
+    const call = postMessageSpy.mock.calls.find((c) => c[0] && c[0].__meetStrip === 'cfg');
+    expect(call[0].logoBlob).toBeNull();
+  });
 });

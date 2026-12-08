@@ -1,0 +1,133 @@
+# made by 100x verify mutate
+# command: npm test
+# defect: billing/src/security.js:61 word: 'string' becomes '-'
+# exit: 1
+# digest: 0e00dbc19d60551b
+FAIL  suite-contracts. a planted defect made the check fail at billing/src/security.js:61: word: 'string' becomes '-' (exit 1)
+> tickerline@1.0.17 test
+> vitest run
+
+
+ RUN  v2.1.9 <project>
+
+stdout | tests/inject-outgoing.test.js > outgoing peer-connection hooks > wraps a camera video track so the strip is drawn after Meet effects
+[Tickerline] camera wrapped: HD WEBCAM
+
+stdout | tests/inject-outgoing.test.js > outgoing peer-connection hooks > does not double-wrap a track it already wrapped
+[Tickerline] camera wrapped: camera
+
+stdout | tests/inject-outgoing.test.js > outgoing peer-connection hooks > wraps the track given to replaceTrack
+[Tickerline] camera wrapped: camera
+
+stdout | tests/inject-outgoing.test.js > outgoing peer-connection hooks > passes frames straight through without copying when enabled with no visible bars
+[Tickerline] camera wrapped: camera
+
+stdout | tests/inject-outgoing.test.js > outgoing peer-connection hooks > passes zero-dimension frames straight through without throwing
+[Tickerline] camera wrapped: camera
+
+ ✓ tests/privacy.test.js (9 tests) 8ms
+ ✓ tests/inject-outgoing.test.js (11 tests) 19ms
+ ✓ tests/config.test.js (9 tests) 10ms
+ ✓ tests/strip.test.js (38 tests) 33ms
+ ✓ tests/qr.test.js (7 tests) 10ms
+stderr | tests/overlay.test.js > self-view overlay > survives a draw failure without killing the loop
+[Tickerline] self-view overlay failed Error: context lost
+    at HTMLCanvasElement.getContext (<project>/tests/overlay.test.js:198:13)
+    at paintOverlay (<project>/extension/inject.js:464:20)
+    at tick (<project>/extension/inject.js:517:9)
+    at tick (<project>/tests/overlay.test.js:52:3)
+    at <project>/tests/overlay.test.js:200:18
+    at Proxy.assertThrows (file://<project>/node_modules/chai/index.js:2767:5)
+    at Proxy.methodWrapper (file://<project>/node_modules/chai/index.js:1686:25)
+    at Proxy.<anonymous> (file://<project>/node_modules/@vitest/expect/dist/index.js:1029:16)
+    at Proxy.overwritingMethodWrapper (file://<project>/node_modules/chai/index.js:1735:33)
+    at Proxy.<anonymous> (file://<project>/node_modules/@vitest/expect/dist/index.js:1509:21)
+
+ ✓ tests/overlay.test.js (13 tests) 41ms
+ ✓ tests/license.test.js (9 tests) 24ms
+ ✓ tests/bridge.test.js (9 tests) 62ms
+ ❯ tests/billing.test.js (7 tests | 3 failed) 33ms
+   × billing worker (Dodo Payments + Ed25519) > issues offline verifiable Ed25519 token on payment.succeeded and deduplicates replays 6ms
+     → expected 401 to be 200 // Object.is equality
+   × billing worker (Dodo Payments + Ed25519) > revokes claims after refund or dispute webhooks and ignores spoofed GET /claim URLs 3ms
+     → expected { error: 'Unauthorized', …(1) } to deeply equal { received: true, revoked: true }
+   × billing worker (Dodo Payments + Ed25519) > prevents un-revoking cancelled subscriptions, mints fresh renewal tokens, and rejects malformed claim IDs 1ms
+     → expected { error: 'Unauthorized', …(1) } to deeply equal { received: true, revoked: true }
+ ✓ tests/manifest.test.js (9 tests) 2ms
+stderr | tests/inject.test.js > inject.js on a browser without insertable-stream support (e.g. jsdom) > loads without throwing and marks itself hooked instead of patching the camera
+[Tickerline] insertable streams not available in this browser, strip disabled
+
+ ✓ tests/background.test.js (3 tests) 4ms
+ ✓ tests/inject.test.js (2 tests) 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/billing.test.js > billing worker (Dodo Payments + Ed25519) > issues offline verifiable Ed25519 token on payment.succeeded and deduplicates replays
+AssertionError: expected 401 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 401
+
+ ❯ tests/billing.test.js:114:25
+    112| 
+    113|     const res1 = await handle(new Request('https://pay.test/webhooks/d…
+    114|     expect(res1.status).toBe(200);
+       |                         ^
+    115|     expect(await res1.json()).toEqual({ received: true, issued: true }…
+    116|     expect(emailCalls).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/billing.test.js > billing worker (Dodo Payments + Ed25519) > revokes claims after refund or dispute webhooks and ignores spoofed GET /claim URLs
+AssertionError: expected { error: 'Unauthorized', …(1) } to deeply equal { received: true, revoked: true }
+
+- Expected
++ Received
+
+  Object {
+-   "received": true,
+-   "revoked": true,
++   "error": "Unauthorized",
++   "reason": "missing_secret",
+  }
+
+ ❯ tests/billing.test.js:194:33
+    192|       env,
+    193|     );
+    194|     expect(await refRes.json()).toEqual({ received: true, revoked: tru…
+       |                                 ^
+    195| 
+    196|     const claimAfterRefund = await handle(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/billing.test.js > billing worker (Dodo Payments + Ed25519) > prevents un-revoking cancelled subscriptions, mints fresh renewal tokens, and rejects malformed claim IDs
+AssertionError: expected { error: 'Unauthorized', …(1) } to deeply equal { received: true, revoked: true }
+
+- Expected
++ Received
+
+  Object {
+-   "received": true,
+-   "revoked": true,
++   "error": "Unauthorized",
++   "reason": "missing_secret",
+  }
+
+ ❯ tests/billing.test.js:459:34
+    457|       env,
+    458|     );
+    459|     expect(await lateRes.json()).toEqual({ received: true, revoked: tr…
+       |                                  ^
+    460| 
+    461|     const blockedClaim = await handle(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed | 11 passed (12)
+      Tests  3 failed | 123 passed (126)
+   Start at  11:37:48
+   Duration  1.32s (transform 191ms, setup 0ms, collect 524ms, tests 249ms, environment 3.70s, prepare 735ms)

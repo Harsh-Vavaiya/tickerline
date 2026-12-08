@@ -42,6 +42,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "license.js",
         "bridge.js"
       ],
       "run_at": "document_start"

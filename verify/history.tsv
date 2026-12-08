@@ -1,0 +1,16 @@
+ts	id	event	commit	hash	note	result
+2026-12-08T06:04:33Z	entitlement-model	add	a733b2d	834f0288ebd371fe	Revoked subscriptions/orders never un-revoke, renewals mint fresh tokens, and Free/expired tiers sanitize Pro features	unchecked
+2026-12-08T06:04:33Z	entitlement-model	run	a733b2d	834f0288ebd371fe	exit 0, 0.1 s	holds
+2026-12-08T06:05:16Z	entitlement-model	mutate	a733b2d	834f0288ebd371fe	killed 25, survived 99, invalid 0. 124 planted. Report in verify/mutation/entitlement-model.txt	killed 25 of 124
+2026-12-08T06:05:49Z	entitlement-model	run	a733b2d	834f0288ebd371fe	exit 1, 0.2 s	broken
+2026-12-08T06:06:04Z	entitlement-model	run	a733b2d	834f0288ebd371fe	exit 0, 0.2 s	holds
+2026-12-08T06:06:36Z	entitlement-model	mutate	a733b2d	834f0288ebd371fe	killed 64, survived 55, invalid 0. 119 planted. Report in verify/mutation/entitlement-model.txt	killed 64 of 119
+2026-12-08T06:06:54Z	entitlement-model	run	a733b2d	834f0288ebd371fe	exit 0, 0.2 s	holds
+2026-12-08T06:07:27Z	entitlement-model	mutate	a733b2d	834f0288ebd371fe	killed 94, survived 25, invalid 0. 119 planted. Report in verify/mutation/entitlement-model.txt	killed 94 of 119
+2026-12-08T06:07:41Z	suite-contracts	add	a733b2d	b2404e9d4b9c75a6	Webhook HMAC/replay checks, bridge logo sanitization, Meet outgoing frame pipeline, and strip layout invariants pass Vitest suite	unchecked
+2026-12-08T06:07:42Z	waived-extension-popup-js	waive	a733b2d		DOM form wiring and popup event listeners without pure state-machine transitions	waived
+2026-12-08T06:07:42Z	suite-contracts	run	a733b2d	b2404e9d4b9c75a6	exit 0, 2.1 s	holds
+2026-12-08T06:08:22Z	suite-contracts	mutate	a733b2d	b2404e9d4b9c75a6	killed 11, survived 9, invalid 0. 20 planted of 294 possible, seed 1. Report in verify/mutation/suite-contracts.txt	killed 11 of 20
+2026-12-08T06:09:54Z	entitlement-model	run	a733b2d	785cc0e935d2bb04	exit 0, 0.2 s	holds
+2026-12-08T06:09:55Z	entitlement-model	sync	a733b2d	785cc0e935d2bb04	CSS touch target min-height 44px, link contrast #7eb0ff, and shortened claim copy only; pure logic untouched	holds
+2026-12-08T06:09:55Z	suite-contracts	run	a733b2d	b2404e9d4b9c75a6	exit 0, 1.8 s	holds

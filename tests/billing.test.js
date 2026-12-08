@@ -1,0 +1,547 @@
+import crypto from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import '../extension/license.js';
+import { createHandler } from '../billing/src/worker.js';
+
+const L = globalThis.MeetStripLicense;
+
+function makeKvMock() {
+  const store = new Map();
+  return {
+    async get(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    async put(key, val) {
+      store.set(key, val);
+    },
+  };
+}
+
+function makeSignedWebhookHeaders(rawBody, secret, id = 'msg_1', tsSec = 1_750_000_000) {
+  const rawSecret = secret.startsWith('whsec_') ? secret.slice(6) : secret;
+  const key = Buffer.from(rawSecret, 'base64');
+  const sig = crypto.createHmac('sha256', key).update(`${id}.${tsSec}.${rawBody}`).digest('base64');
+  return {
+    'content-type': 'application/json',
+    'webhook-id': id,
+    'webhook-timestamp': String(tsSec),
+    'webhook-signature': `v1,${sig}`,
+  };
+}
+
+describe('billing worker (Dodo Payments + Ed25519)', () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const privB64 = privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+  const webhookSecret = `whsec_${crypto.randomBytes(32).toString('base64')}`;
+  const nowSec = 1_750_000_000;
+  const nowMs = nowSec * 1000;
+
+  const productMap = {
+    pdt_pro_yr: { tier: 'pro', seats: 1, days: 365, label: 'Pro Annual', priceLabel: '$39/yr' },
+    pdt_team: { tier: 'team', seats: 10, days: 32, label: 'Team (10 seats)', priceLabel: '$39/mo' },
+  };
+
+  function makeEnv(kv = makeKvMock()) {
+    return {
+      BILLING_KV: kv,
+      TL_PRIV_KEY: privB64,
+      DODO_WEBHOOK_SECRET: webhookSecret,
+      DODO_API_KEY: 'dodo_secret_test',
+      DODO_ENV: 'test',
+      PRODUCT_MAP_JSON: JSON.stringify(productMap),
+      RESEND_API_KEY: 'resend_test',
+      EMAIL_FROM: 'keys@tickerline.app',
+    };
+  }
+
+  it('rejects forged signatures, missing headers, and stale replay timestamps', async () => {
+    const handle = createHandler({ nowMs: () => nowMs });
+    const env = makeEnv();
+    const body = JSON.stringify({ type: 'payment.succeeded', data: { payment_id: 'pay_1' } });
+
+    // Forged signature
+    const badRes = await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: {
+          'webhook-id': 'msg_bad',
+          'webhook-timestamp': String(nowSec),
+          'webhook-signature': 'v1,ZmFrZXNpZw==',
+        },
+        body,
+      }),
+      env,
+    );
+    expect(badRes.status).toBe(401);
+
+    // Expired timestamp (> 300s old)
+    const staleTs = nowSec - 600;
+    const staleRes = await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(body, webhookSecret, 'msg_stale', staleTs),
+        body,
+      }),
+      env,
+    );
+    expect(staleRes.status).toBe(401);
+  });
+
+  it('issues offline verifiable Ed25519 token on payment.succeeded and deduplicates replays', async () => {
+    const emailCalls = [];
+    const fetchMock = async (url, init) => {
+      emailCalls.push({ url, init });
+      return new Response('{}', { status: 200 });
+    };
+    const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
+    const env = makeEnv();
+
+    const body = JSON.stringify({
+      type: 'payment.succeeded',
+      data: {
+        payment_id: 'pay_123',
+        status: 'succeeded',
+        customer: { email: 'Alex@Acme.com' },
+        product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+        // Attempted client metadata privilege escalation must be ignored:
+        metadata: { tier: 'team', seats: 999 },
+      },
+    });
+    const headers = makeSignedWebhookHeaders(body, webhookSecret, 'msg_ok', nowSec);
+
+    const res1 = await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers, body }), env);
+    expect(res1.status).toBe(200);
+    expect(await res1.json()).toEqual({ received: true, issued: true });
+    expect(emailCalls).toHaveLength(1);
+
+    // Replay same webhook-id should be idempotent without re-sending email
+    const res2 = await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers, body }), env);
+    expect(await res2.json()).toEqual({ received: true, duplicate: true });
+    expect(emailCalls).toHaveLength(1);
+
+    // Claiming with wrong email fails; matching email returns offline-verifiable TL1 token
+    const badClaim = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '1.2.3.4' },
+        body: JSON.stringify({ order_id: 'pay_123', email: 'attacker@evil.com' }),
+      }),
+      env,
+    );
+    expect(badClaim.status).toBe(403);
+
+    const goodClaim = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '1.2.3.5' },
+        body: JSON.stringify({ order_id: 'pay_123', email: 'alex@acme.com' }),
+      }),
+      env,
+    );
+    expect(goodClaim.status).toBe(200);
+    const claimed = await goodClaim.json();
+    const verified = await L.verifyToken(claimed.token, nowMs, pubB64);
+    expect(verified.valid).toBe(true);
+    expect(verified.tier).toBe('pro');
+    expect(verified.seats).toBe(1);
+    expect(verified.email).toBe('alex@acme.com');
+  });
+
+  it('revokes claims after refund or dispute webhooks and ignores spoofed GET /claim URLs', async () => {
+    const handle = createHandler({ nowMs: () => nowMs });
+    const env = makeEnv();
+
+    // GET /claim?status=succeeded must NEVER return a key
+    const spoofGet = await handle(
+      new Request('https://pay.test/claim?status=succeeded&payment_id=pay_fake&email=hacker@x.com'),
+      env,
+    );
+    expect(spoofGet.status).toBe(200);
+    const spoofHtml = await spoofGet.text();
+    expect(spoofHtml).not.toContain('TL1.');
+
+    const payBody = JSON.stringify({
+      type: 'payment.succeeded',
+      data: {
+        payment_id: 'pay_refund_me',
+        status: 'succeeded',
+        customer: { email: 'buyer@example.com' },
+        product_cart: [{ product_id: 'pdt_team', quantity: 1 }],
+      },
+    });
+    await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(payBody, webhookSecret, 'msg_pay', nowSec),
+        body: payBody,
+      }),
+      env,
+    );
+
+    const refundBody = JSON.stringify({
+      type: 'payment.refunded',
+      data: { payment_id: 'pay_refund_me' },
+    });
+    const refRes = await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(refundBody, webhookSecret, 'msg_ref', nowSec),
+        body: refundBody,
+      }),
+      env,
+    );
+    expect(await refRes.json()).toEqual({ received: true, revoked: true });
+
+    const claimAfterRefund = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '2.2.2.2' },
+        body: JSON.stringify({ order_id: 'pay_refund_me', email: 'buyer@example.com' }),
+      }),
+      env,
+    );
+    expect(claimAfterRefund.status).toBe(403);
+  });
+
+  it('verifies directly with Dodo API fallback and rate-limits brute force claims', async () => {
+    const fetchMock = async (url) => {
+      if (url.endsWith('/payments/pay_live_999')) {
+        return new Response(
+          JSON.stringify({
+            payment_id: 'pay_live_999',
+            status: 'succeeded',
+            customer: { email: 'fast@buyer.io' },
+            product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
+    const env = makeEnv();
+
+    // Direct API fallback works when webhook hasn't populated KV yet
+    const okClaim = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '3.3.3.3' },
+        body: JSON.stringify({ order_id: 'pay_live_999', email: 'fast@buyer.io' }),
+      }),
+      env,
+    );
+    expect(okClaim.status).toBe(200);
+    const { token } = await okClaim.json();
+    expect((await L.verifyToken(token, nowMs, pubB64)).valid).toBe(true);
+
+    // Rate limit kicks in after 10 failed claim attempts from one IP
+    for (let i = 0; i < 10; i++) {
+      const r = await handle(
+        new Request('https://pay.test/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' },
+          body: JSON.stringify({ order_id: `pay_guess_${i}`, email: 'attacker@evil.com' }),
+        }),
+        env,
+      );
+      expect(r.status).toBe(403);
+    }
+    const blocked = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' },
+        body: JSON.stringify({ order_id: 'pay_live_999', email: 'fast@buyer.io' }),
+      }),
+      env,
+    );
+    expect(blocked.status).toBe(429);
+  });
+
+  it('rejects unknown product IDs on /buy and creates Dodo sessions with server return_url', async () => {
+    let seenCheckoutBody = null;
+    const fetchMock = async (url, init) => {
+      if (url.endsWith('/checkouts')) {
+        seenCheckoutBody = JSON.parse(init.body);
+        return new Response(JSON.stringify({ checkout_url: 'https://checkout.dodopayments.com/sess_1' }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
+    const env = makeEnv();
+
+    const badBuy = await handle(
+      new Request('https://pay.test/buy', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ product_id: 'pdt_hacked_free' }),
+      }),
+      env,
+    );
+    expect(badBuy.status).toBe(400);
+
+    const goodBuy = await handle(
+      new Request('https://pay.test/buy', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ product_id: 'pdt_pro_yr' }),
+      }),
+      env,
+    );
+    expect(goodBuy.status).toBe(200);
+    expect(await goodBuy.json()).toEqual({ checkout_url: 'https://checkout.dodopayments.com/sess_1' });
+    expect(seenCheckoutBody).toEqual({
+      product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+      return_url: 'https://pay.test/claim',
+    });
+
+    // Storefront CSP must permit form POST -> 303 redirect to Dodo checkout origins
+    const home = await handle(new Request('https://pay.test/', { method: 'GET' }), env);
+    expect(home.status).toBe(200);
+    const csp = home.headers.get('Content-Security-Policy') || '';
+    expect(csp).toContain('form-action');
+    expect(csp).toContain('https://checkout.dodopayments.com');
+    expect(csp).toContain('https://test.checkout.dodopayments.com');
+  });
+
+  it('redirects failed or cancelled Dodo returns from /claim back to payment with cached address retry', async () => {
+    const checkoutBodies = [];
+    const fetchMock = async (url, init) => {
+      if (url.endsWith('/payments/pay_declined_1')) {
+        return new Response(
+          JSON.stringify({
+            payment_id: 'pay_declined_1',
+            status: 'failed',
+            customer: { email: 'buyer@acme.com', name: 'Alex Rivera' },
+            billing: {
+              street: '123 Market St',
+              city: 'San Francisco',
+              state: 'CA',
+              zipcode: '94105',
+              country: 'US',
+            },
+            product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/checkouts')) {
+        checkoutBodies.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ checkout_url: 'https://test.checkout.dodopayments.com/sess_retry' }), {
+          status: 200,
+        });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
+    const env = makeEnv();
+
+    const failedReturn = await handle(
+      new Request('https://pay.test/claim?payment_id=pay_declined_1&status=failed', { method: 'GET' }),
+      env,
+    );
+    expect(failedReturn.status).toBe(303);
+    expect(failedReturn.headers.get('Location')).toBe('https://pay.test/?payment_status=failed&product_id=pdt_pro_yr');
+    const setCookie = failedReturn.headers.get('Set-Cookie') || '';
+    expect(setCookie).toContain('tl_prefill=');
+
+    const cookiePair = setCookie.split(';')[0];
+    const retryHome = await handle(
+      new Request('https://pay.test/?payment_status=failed&product_id=pdt_pro_yr', {
+        method: 'GET',
+        headers: { cookie: cookiePair },
+      }),
+      env,
+    );
+    expect(retryHome.status).toBe(200);
+    expect(retryHome.headers.get('Set-Cookie')).toContain('Max-Age=0');
+    const retryHtml = await retryHome.text();
+    expect(retryHtml).toContain('Payment failed or was declined.');
+    expect(retryHtml).toContain('Retry Pro Annual');
+    expect(retryHtml).toContain('tl_checkout_profile');
+    expect(retryHtml).toContain('123 Market St');
+
+    const prefillPayload = {
+      customer: { email: 'buyer@acme.com', name: 'Alex Rivera' },
+      billing_address: {
+        street: '123 Market St',
+        city: 'San Francisco',
+        state: 'CA',
+        zipcode: '94105',
+        country: 'US',
+      },
+    };
+    const retryBuy = await handle(
+      new Request('https://pay.test/buy', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          product_id: 'pdt_pro_yr',
+          prefill: JSON.stringify(prefillPayload),
+        }).toString(),
+      }),
+      env,
+    );
+    expect(retryBuy.status).toBe(303);
+    expect(retryBuy.headers.get('Location')).toBe('https://test.checkout.dodopayments.com/sess_retry');
+    expect(checkoutBodies[0]).toEqual({
+      product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+      return_url: 'https://pay.test/claim',
+      customer: prefillPayload.customer,
+      billing_address: prefillPayload.billing_address,
+    });
+
+    const claimFailedForm = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '4.4.4.4' },
+        body: new URLSearchParams({ order_id: 'pay_declined_1', email: 'buyer@acme.com' }).toString(),
+      }),
+      env,
+    );
+    expect(claimFailedForm.status).toBe(403);
+    const claimFailedHtml = await claimFailedForm.text();
+    expect(claimFailedHtml).toContain('Retry Pro Annual Payment');
+    expect(claimFailedHtml).toContain('123 Market St');
+  });
+
+  it('prevents un-revoking cancelled subscriptions, mints fresh renewal tokens, and rejects malformed claim IDs', async () => {
+    const fetchMock = async (url) => {
+      if (url.endsWith('/payments/pay_late_1')) {
+        return new Response(
+          JSON.stringify({
+            payment_id: 'pay_late_1',
+            subscription_id: 'sub_rev_1',
+            status: 'succeeded',
+            customer: { email: 'sub@acme.com' },
+            product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const handle = createHandler({ fetchImpl: fetchMock, nowMs: () => nowMs });
+    const env = makeEnv();
+
+    // 1. Cancelled subscription must stay revoked even if a late payment.succeeded arrives
+    const cancelBody = JSON.stringify({
+      type: 'subscription.cancelled',
+      data: { subscription_id: 'sub_rev_1' },
+    });
+    await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(cancelBody, webhookSecret, 'msg_sub_cancel', nowSec),
+        body: cancelBody,
+      }),
+      env,
+    );
+
+    const latePayBody = JSON.stringify({
+      type: 'payment.succeeded',
+      data: {
+        payment_id: 'pay_late_1',
+        subscription_id: 'sub_rev_1',
+        status: 'succeeded',
+        customer: { email: 'sub@acme.com' },
+        product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+      },
+    });
+    const lateRes = await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(latePayBody, webhookSecret, 'msg_sub_late', nowSec),
+        body: latePayBody,
+      }),
+      env,
+    );
+    expect(await lateRes.json()).toEqual({ received: true, revoked: true });
+
+    const blockedClaim = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.5.5.5' },
+        body: JSON.stringify({ order_id: 'pay_late_1', email: 'sub@acme.com' }),
+      }),
+      env,
+    );
+    expect(blockedClaim.status).toBe(403);
+
+    // 2. Active subscription renewal must issue a fresh token with updated expiry
+    const period1 = new Date((nowSec + 86400 * 30) * 1000).toISOString();
+    const period2 = new Date((nowSec + 86400 * 60) * 1000).toISOString();
+    const actBody = JSON.stringify({
+      type: 'subscription.active',
+      data: {
+        payment_id: 'pay_sub_ok',
+        subscription_id: 'sub_ok_1',
+        status: 'active',
+        current_period_end: period1,
+        customer: { email: 'renew@acme.com' },
+        product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+      },
+    });
+    await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(actBody, webhookSecret, 'msg_sub_act', nowSec),
+        body: actBody,
+      }),
+      env,
+    );
+    const firstClaim = await (
+      await handle(
+        new Request('https://pay.test/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': '6.6.6.6' },
+          body: JSON.stringify({ order_id: 'sub_ok_1', email: 'renew@acme.com' }),
+        }),
+        env,
+      )
+    ).json();
+
+    const renewBody = JSON.stringify({
+      type: 'subscription.renewed',
+      data: {
+        payment_id: 'pay_sub_ok',
+        subscription_id: 'sub_ok_1',
+        status: 'active',
+        current_period_end: period2,
+        customer: { email: 'renew@acme.com' },
+        product_cart: [{ product_id: 'pdt_pro_yr', quantity: 1 }],
+      },
+    });
+    await handle(
+      new Request('https://pay.test/webhooks/dodo', {
+        method: 'POST',
+        headers: makeSignedWebhookHeaders(renewBody, webhookSecret, 'msg_sub_ren', nowSec),
+        body: renewBody,
+      }),
+      env,
+    );
+    const secondClaim = await (
+      await handle(
+        new Request('https://pay.test/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': '6.6.6.6' },
+          body: JSON.stringify({ order_id: 'sub_ok_1', email: 'renew@acme.com' }),
+        }),
+        env,
+      )
+    ).json();
+    expect(secondClaim.exp).toBeGreaterThan(firstClaim.exp);
+    expect(secondClaim.token).not.toBe(firstClaim.token);
+
+    // 3. Reject malformed order IDs before KV/API calls
+    const badIdRes = await handle(
+      new Request('https://pay.test/claim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '7.7.7.7' },
+        body: JSON.stringify({ order_id: '../etc/passwd', email: 'a@b.com' }),
+      }),
+      env,
+    );
+    expect(badIdRes.status).toBe(400);
+  });
+});

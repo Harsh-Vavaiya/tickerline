@@ -1,0 +1,4 @@
+id	kind	property	covers	covers_hash	command	level	red	status	checked_at	commit	ran_hash
+entitlement-model	invariant	Revoked subscriptions/orders never un-revoke, renewals mint fresh tokens, and Free/expired tiers sanitize Pro features	billing/src/worker.js,extension/license.js	785cc0e935d2bb04	node verify/check.mjs	exhaustive	verify/red/entitlement-model.txt	holds	2026-12-08T06:09:54Z	a733b2d	785cc0e935d2bb04
+suite-contracts	invariant	Webhook HMAC/replay checks, bridge logo sanitization, Meet outgoing frame pipeline, and strip layout invariants pass Vitest suite	billing/src/security.js,extension/bridge.js,extension/inject.js,extension/strip.js	b2404e9d4b9c75a6	npm test	sampled	verify/red/suite-contracts.txt	holds	2026-12-08T06:09:55Z	a733b2d	b2404e9d4b9c75a6
+waived-extension-popup-js	waived	DOM form wiring and popup event listeners without pure state-machine transitions	extension/popup.js	b04e175913143fc8				waived	2026-12-08T06:07:42Z	a733b2d	

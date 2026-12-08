@@ -1,0 +1,40 @@
+# made by 100x verify mutate
+# command: node verify/check.mjs
+# defect: billing/src/worker.js:229 boolean: true becomes false
+# exit: 1
+# digest: d09b23102495b4aa
+FAIL  entitlement-model. a planted defect made the check fail at billing/src/worker.js:229: boolean: true becomes false (exit 1)
+Model billing-and-licensing-entitlement. 32 states, 110 transitions, deepest path 5.
+Exhaustive. Every reachable state was visited, so a pass is a proof for this model and these bounds.
+  assumes single subscription/order pair per run (ordEpoch and subEpoch in 0..2, time in 1..2)
+  assumes cryptographic Ed25519 signature verification and HMAC checks are covered separately by Vitest
+  assumes every step that stays possible is eventually taken (strong fairness)
+pass  inv:extension-sanitization-holds. 32 states checked, exhaustive
+pass  inv:claimed-within-issued. 32 states checked, exhaustive
+pass  inv:claim-refusal-guards. 32 states checked, exhaustive
+pass  guard:issuePayment. 192 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:issuePayment. 4 transitions checked, exhaustive
+pass  pinned:issuePayment. ordEpoch, subEpoch, exp, tier pinned. Each was asked against up to 24 other values, a sample and not a proof
+pass  values:issuePayment. tried [-1,0,0.5,1,2,3]
+pass  guard:replayPayment. 32 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:replayPayment. 14 transitions checked, exhaustive
+pass  pinned:replayPayment. the step changes no field
+pass  guard:renewSub. 32 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:renewSub. 4 transitions checked, exhaustive
+pass  pinned:renewSub. ordEpoch, subEpoch, exp pinned. Each was asked against up to 4 other values, a sample and not a proof
+pass  guard:revokeOrder. 64 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+FAIL  post:revokeOrder. revoke must set revoked flag (and 31 more). Steps: revokeOrder("ord").
+pass  pinned:revokeOrder. subRevoked pinned. Each was asked against up to 1 other values, a sample and not a proof
+pass  values:revokeOrder. tried ["ord","sub"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:claimOrder. 192 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:claimOrder. 24 transitions checked, exhaustive
+pass  pinned:claimOrder. claimedTier, claimedExp pinned. Each was asked against up to 22 other values, a sample and not a proof
+pass  values:claimOrder. tried ["ok_kv","ok_remote","active_remote","wrong_email","failed","no_plan"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:advanceTime. 192 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:advanceTime. 16 transitions checked, exhaustive
+pass  pinned:advanceTime. now pinned. Each was asked against up to 3 other values, a sample and not a proof
+pass  values:advanceTime. tried [-1,0,0.5,1,2,3]
+pass  pure. no apply changed its input
+pass  deadlock. every state has a step or is a stopping point, exhaustive
+pass  coverage. every step was possible somewhere, 6 of 6
+pass  live:issued-entitlement-reaches-claim-or-revoked. holds from 14 states under strong fairness, exhaustive

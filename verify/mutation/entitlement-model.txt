@@ -1,0 +1,163 @@
+$ node verify/check.mjs
+mutate entitlement-model
+files billing/src/worker.js (lines 227 to 263)
+planted 119 edits, every one this command can make here.
+killed    94. The check failed on a planted defect.
+survived  25. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     94 of 119 caught of the defects that ran, 79%.
+
+survivors. Each is a defect the check did not notice.
+  billing/src/worker.js:227  boolean: false becomes true
+  billing/src/worker.js:227  boolean: false becomes true
+  billing/src/worker.js:227  word: 'revoked' becomes 'issue'
+  billing/src/worker.js:227  word: 'revoked' becomes 'kv'
+  billing/src/worker.js:227  word: 'revoked' becomes 'mismatch'
+  billing/src/worker.js:227  word: 'revoked' becomes 'failed_payment'
+  billing/src/worker.js:227  word: 'revoked' becomes 'succeeded'
+  billing/src/worker.js:227  word: 'revoked' becomes 'active'
+  billing/src/worker.js:229  logic: || becomes &&
+  billing/src/worker.js:230  logic: || becomes &&
+  billing/src/worker.js:236  word: 'revoked' becomes 'kv'
+  billing/src/worker.js:236  word: 'revoked' becomes 'mismatch'
+  billing/src/worker.js:236  word: 'revoked' becomes 'failed_payment'
+  billing/src/worker.js:236  word: 'revoked' becomes 'succeeded'
+  billing/src/worker.js:236  word: 'revoked' becomes 'active'
+  billing/src/worker.js:236  boolean: false becomes true
+  billing/src/worker.js:238  logic: || becomes &&
+  billing/src/worker.js:241  logic: && becomes ||
+  billing/src/worker.js:245  boolean: false becomes true
+  billing/src/worker.js:247  word: 'revoked' becomes 'issue'
+  billing/src/worker.js:247  word: 'revoked' becomes 'kv'
+  billing/src/worker.js:247  word: 'revoked' becomes 'mismatch'
+  billing/src/worker.js:247  word: 'revoked' becomes 'failed_payment'
+  billing/src/worker.js:247  word: 'revoked' becomes 'succeeded'
+  billing/src/worker.js:247  word: 'revoked' becomes 'active'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  billing/src/worker.js:227  boolean: false becomes true
+  survived  billing/src/worker.js:227  boolean: false becomes true
+  survived  billing/src/worker.js:227  word: 'revoked' becomes 'issue'
+  survived  billing/src/worker.js:227  word: 'revoked' becomes 'kv'
+  survived  billing/src/worker.js:227  word: 'revoked' becomes 'mismatch'
+  survived  billing/src/worker.js:227  word: 'revoked' becomes 'failed_payment'
+  survived  billing/src/worker.js:227  word: 'revoked' becomes 'succeeded'
+  survived  billing/src/worker.js:227  word: 'revoked' becomes 'active'
+  survived  billing/src/worker.js:229  logic: || becomes &&
+  killed    billing/src/worker.js:229  boolean: true becomes false. exit 1
+  survived  billing/src/worker.js:230  logic: || becomes &&
+  killed    billing/src/worker.js:230  boolean: true becomes false. exit 1
+  killed    billing/src/worker.js:235  condition: (existingOrd && existingOrd.revoked) || (existingSub && existingSub.revoked) becomes true. exit 1
+  killed    billing/src/worker.js:235  condition: (existingOrd && existingOrd.revoked) || (existingSub && existingSub.revoked) becomes false. exit 1
+  killed    billing/src/worker.js:235  operand: delete (existingOrd && existingOrd.revoked) ||. exit 1
+  killed    billing/src/worker.js:235  operand: delete || (existingSub && existingSub.revoked). exit 1
+  killed    billing/src/worker.js:235  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:235  logic: || becomes &&. exit 1
+  killed    billing/src/worker.js:235  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:236  word: 'revoked' becomes 'issue'. exit 1
+  survived  billing/src/worker.js:236  word: 'revoked' becomes 'kv'
+  survived  billing/src/worker.js:236  word: 'revoked' becomes 'mismatch'
+  survived  billing/src/worker.js:236  word: 'revoked' becomes 'failed_payment'
+  survived  billing/src/worker.js:236  word: 'revoked' becomes 'succeeded'
+  survived  billing/src/worker.js:236  word: 'revoked' becomes 'active'
+  survived  billing/src/worker.js:236  boolean: false becomes true
+  survived  billing/src/worker.js:238  logic: || becomes &&
+  killed    billing/src/worker.js:239  compare: === becomes !==. exit 1
+  killed    billing/src/worker.js:240  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:240  compare: === becomes !==. exit 1
+  killed    billing/src/worker.js:241  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:241  logic: && becomes ||. exit 1
+  survived  billing/src/worker.js:241  logic: && becomes ||
+  killed    billing/src/worker.js:242  word: 'issue' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:242  word: 'issue' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:242  word: 'issue' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:242  word: 'issue' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:242  word: 'issue' becomes 'succeeded'. exit 1
+  killed    billing/src/worker.js:242  word: 'issue' becomes 'active'. exit 1
+  survived  billing/src/worker.js:245  boolean: false becomes true
+  killed    billing/src/worker.js:246  condition: (ordRec && ordRec.revoked) || (subRec && subRec.revoked) becomes true. exit 1
+  killed    billing/src/worker.js:246  condition: (ordRec && ordRec.revoked) || (subRec && subRec.revoked) becomes false. exit 1
+  killed    billing/src/worker.js:246  operand: delete (ordRec && ordRec.revoked) ||. exit 1
+  killed    billing/src/worker.js:246  operand: delete || (subRec && subRec.revoked). exit 1
+  killed    billing/src/worker.js:246  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:246  logic: || becomes &&. exit 1
+  killed    billing/src/worker.js:246  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:247  boolean: false becomes true. exit 1
+  survived  billing/src/worker.js:247  word: 'revoked' becomes 'issue'
+  survived  billing/src/worker.js:247  word: 'revoked' becomes 'kv'
+  survived  billing/src/worker.js:247  word: 'revoked' becomes 'mismatch'
+  survived  billing/src/worker.js:247  word: 'revoked' becomes 'failed_payment'
+  survived  billing/src/worker.js:247  word: 'revoked' becomes 'succeeded'
+  survived  billing/src/worker.js:247  word: 'revoked' becomes 'active'
+  killed    billing/src/worker.js:249  condition: ordRec becomes true. exit 1
+  killed    billing/src/worker.js:249  condition: ordRec becomes false. exit 1
+  killed    billing/src/worker.js:251  boolean: true becomes false. exit 1
+  killed    billing/src/worker.js:251  word: 'kv' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:251  word: 'kv' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:251  word: 'kv' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:251  word: 'kv' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:251  word: 'kv' becomes 'succeeded'. exit 1
+  killed    billing/src/worker.js:251  word: 'kv' becomes 'active'. exit 1
+  killed    billing/src/worker.js:252  boolean: false becomes true. exit 1
+  killed    billing/src/worker.js:252  word: 'mismatch' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:252  word: 'mismatch' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:252  word: 'mismatch' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:252  word: 'mismatch' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:252  word: 'mismatch' becomes 'succeeded'. exit 1
+  killed    billing/src/worker.js:252  word: 'mismatch' becomes 'active'. exit 1
+  killed    billing/src/worker.js:254  logic: || becomes &&. exit 1
+  killed    billing/src/worker.js:255  condition: FAILURE_STATUSES.has(st) && emailsMatch(remoteEmail, email) becomes true. exit 1
+  killed    billing/src/worker.js:255  condition: FAILURE_STATUSES.has(st) && emailsMatch(remoteEmail, email) becomes false. exit 1
+  killed    billing/src/worker.js:255  operand: delete FAILURE_STATUSES.has(st) &&. exit 1
+  killed    billing/src/worker.js:255  operand: delete && emailsMatch(remoteEmail, email). exit 1
+  killed    billing/src/worker.js:255  logic: && becomes ||. exit 1
+  killed    billing/src/worker.js:256  boolean: false becomes true. exit 1
+  killed    billing/src/worker.js:256  word: 'failed_payment' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:256  word: 'failed_payment' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:256  word: 'failed_payment' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:256  word: 'failed_payment' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:256  word: 'failed_payment' becomes 'succeeded'. exit 1
+  killed    billing/src/worker.js:256  word: 'failed_payment' becomes 'active'. exit 1
+  killed    billing/src/worker.js:258  compare: === becomes !==. exit 1
+  killed    billing/src/worker.js:258  word: 'succeeded' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:258  word: 'succeeded' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:258  word: 'succeeded' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:258  word: 'succeeded' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:258  word: 'succeeded' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:258  word: 'succeeded' becomes 'active'. exit 1
+  killed    billing/src/worker.js:258  logic: || becomes &&. exit 1
+  killed    billing/src/worker.js:258  compare: === becomes !==. exit 1
+  killed    billing/src/worker.js:258  word: 'active' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:258  word: 'active' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:258  word: 'active' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:258  word: 'active' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:258  word: 'active' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:258  word: 'active' becomes 'succeeded'. exit 1
+  killed    billing/src/worker.js:259  condition: !validStatus || !hasPlan || !emailsMatch(remoteEmail, email) becomes true. exit 1
+  killed    billing/src/worker.js:259  condition: !validStatus || !hasPlan || !emailsMatch(remoteEmail, email) becomes false. exit 1
+  killed    billing/src/worker.js:259  operand: delete !validStatus ||. exit 1
+  killed    billing/src/worker.js:259  operand: delete || !hasPlan. exit 1
+  killed    billing/src/worker.js:259  operand: delete || !emailsMatch(remoteEmail, email). exit 1
+  killed    billing/src/worker.js:259  logic: || becomes &&. exit 1
+  killed    billing/src/worker.js:259  logic: || becomes &&. exit 1
+  killed    billing/src/worker.js:260  boolean: false becomes true. exit 1
+  killed    billing/src/worker.js:260  word: 'invalid' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:260  word: 'invalid' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:260  word: 'invalid' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:260  word: 'invalid' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:260  word: 'invalid' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:260  word: 'invalid' becomes 'succeeded'. exit 1
+  killed    billing/src/worker.js:262  boolean: true becomes false. exit 1
+  killed    billing/src/worker.js:262  word: 'remote' becomes 'revoked'. exit 1
+  killed    billing/src/worker.js:262  word: 'remote' becomes 'issue'. exit 1
+  killed    billing/src/worker.js:262  word: 'remote' becomes 'kv'. exit 1
+  killed    billing/src/worker.js:262  word: 'remote' becomes 'mismatch'. exit 1
+  killed    billing/src/worker.js:262  word: 'remote' becomes 'failed_payment'. exit 1
+  killed    billing/src/worker.js:262  word: 'remote' becomes 'succeeded'. exit 1

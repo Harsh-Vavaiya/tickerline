@@ -13,6 +13,7 @@
   const R = window.MeetStrip;
   const C = window.MeetStripConfig;
   const L = window.MeetStripLicense;
+  const SAFE_IMAGE_DATA_URL = /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,/i;
   const $ = (id) => document.getElementById(id);
 
   const BARS = ['top', 'bottom'];
@@ -203,8 +204,9 @@
   }
 
   async function applyCfg(raw, logo) {
-    state = R.normalize(raw);
-    state.logo = typeof logo === 'string' && logo.startsWith('data:') ? logo : null;
+    const next = R.normalize(raw);
+    next.logo = typeof logo === 'string' && SAFE_IMAGE_DATA_URL.test(logo) ? logo : null;
+    state = L && typeof L.sanitizeForTier === 'function' ? L.sanitizeForTier(next, licenseRes) : next;
     fillForm();
     await loadLogoBitmap();
     previewVer += 1;
@@ -588,12 +590,19 @@
   async function init() {
     const saved = (await chrome.storage.local.get(KEY))[KEY];
     state = R.normalize(saved || R.DEFAULTS);
-    state.logo = saved && saved.logo ? saved.logo : null;
+    state.logo = saved && typeof saved.logo === 'string' && SAFE_IMAGE_DATA_URL.test(saved.logo) ? saved.logo : null;
     fillForm();
     wireTemplates();
     wireSupport();
     await wireProfilesAndKits();
     await wireLicense();
+    if (L && typeof L.sanitizeForTier === 'function') {
+      const sanitized = L.sanitizeForTier(state, licenseRes);
+      if (sanitized !== state) {
+        state = sanitized;
+        fillForm();
+      }
+    }
     await loadLogoBitmap();
     if (!saved) chrome.storage.local.set({ [KEY]: state });
 

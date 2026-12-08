@@ -1,0 +1,785 @@
+/*
+ * Tickerline Billing Worker (Cloudflare Workers + Dodo Payments).
+ *
+ * Security model:
+ * - Verifies Dodo Standard Webhooks (HMAC-SHA256 + 300s replay window + KV dedup).
+ * - Maps product_id -> tier/seats/duration strictly from server PRODUCT_MAP_JSON.
+ * - Never trusts redirect query parameters; /claim checks KV or calls Dodo API
+ *   server-to-server with DODO_API_KEY AND verifies buyer email + IP rate limit.
+ * - Revokes orders/subscriptions on refund, dispute, cancellation, or failure.
+ * - Signs offline Ed25519 TL1.<payload>.<sig> tokens using secret TL_PRIV_KEY.
+ */
+
+import { bytesToB64Url, emailsMatch, escHtml, normalizeEmail, signLicenseToken, verifyStandardWebhook } from './security.js';
+
+const MAX_WEBHOOK_BYTES = 64 * 1024;
+const MAX_CLAIM_FAILURES = 10;
+const RATE_WINDOW_SEC = 600;
+const ORDER_TTL_SEC = 60 * 60 * 24 * 400; // 400 days
+const WEBHOOK_DEDUP_TTL_SEC = 60 * 60 * 24;
+const GRACE_DAYS = 3;
+const FAILURE_STATUSES = new Set(['failed', 'cancelled', 'canceled', 'requires_payment_method', 'expired']);
+
+const BASE_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
+
+const HTML_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self' https://*.dodopayments.com https://test.checkout.dodopayments.com https://checkout.dodopayments.com; frame-ancestors 'none'; base-uri 'none'";
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+const PREFILL_COOKIE = 'tl_prefill';
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function cleanStr(val, maxLen) {
+  return typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+}
+
+function sanitizeProfile(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const srcCust = raw.customer && typeof raw.customer === 'object' ? raw.customer : raw;
+  const srcAddr =
+    (raw.billing_address && typeof raw.billing_address === 'object' && raw.billing_address) ||
+    (raw.billing && typeof raw.billing === 'object' && raw.billing) ||
+    raw;
+
+  const customer = {};
+  const email = normalizeEmail(cleanStr(srcCust.email, 160));
+  if (email && email.includes('@')) customer.email = email;
+  const name = cleanStr(srcCust.name, 120);
+  if (name) customer.name = name;
+  const phone = cleanStr(srcCust.phone_number, 40);
+  if (phone) customer.phone_number = phone;
+
+  const addr = {};
+  const street = cleanStr(srcAddr.street, 160);
+  if (street) addr.street = street;
+  const city = cleanStr(srcAddr.city, 80);
+  if (city) addr.city = city;
+  const state = cleanStr(srcAddr.state, 80);
+  if (state) addr.state = state;
+  const zipcode = cleanStr(srcAddr.zipcode, 32);
+  if (zipcode) addr.zipcode = zipcode;
+  const country = cleanStr(srcAddr.country, 2).toUpperCase();
+  if (/^[A-Z]{2}$/.test(country)) addr.country = country;
+
+  const hasCustomer = Object.keys(customer).length > 0;
+  const hasAddress = Boolean(addr.country && (addr.street || addr.city || addr.state || addr.zipcode));
+  if (!hasCustomer && !hasAddress) return null;
+
+  const out = {};
+  if (hasCustomer) out.customer = customer;
+  if (hasAddress) out.billing_address = addr;
+  return out;
+}
+
+function encodeProfileCookie(profile) {
+  return bytesToB64Url(textEncoder.encode(JSON.stringify(profile)));
+}
+
+function decodeProfileCookie(token) {
+  if (!token || typeof token !== 'string' || token.length > 2048) return null;
+  try {
+    const pad = '='.repeat((4 - (token.length % 4)) % 4);
+    const b64 = (token + pad).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return sanitizeProfile(JSON.parse(textDecoder.decode(bytes)));
+  } catch (e) {
+    return null;
+  }
+}
+
+function readCookie(headers, name) {
+  const raw = headers && typeof headers.get === 'function' ? headers.get('cookie') : '';
+  if (!raw) return '';
+  for (const part of raw.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    if (part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+  }
+  return '';
+}
+
+function buildPrefillCookie(value, maxAgeSec, isHttps) {
+  return `${PREFILL_COOKIE}=${value}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`;
+}
+
+function safeInlineJson(obj) {
+  return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}
+
+function html(body, status = 200, extraHeaders = {}) {
+  return new Response(body, {
+    status,
+    headers: {
+      ...BASE_HEADERS,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': HTML_CSP,
+      ...extraHeaders,
+    },
+  });
+}
+
+function dodoBaseUrl(env) {
+  return String(env.DODO_ENV || 'test').toLowerCase() === 'live'
+    ? 'https://live.dodopayments.com'
+    : 'https://test.dodopayments.com';
+}
+
+function parseProductMap(env) {
+  try {
+    const parsed = JSON.parse(env.PRODUCT_MAP_JSON || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function getPlan(productMap, productId) {
+  if (!productId || typeof productId !== 'string') return null;
+  const entry = Object.prototype.hasOwnProperty.call(productMap, productId) ? productMap[productId] : null;
+  if (!entry || typeof entry !== 'object') return null;
+  return {
+    productId,
+    tier: entry.tier === 'team' ? 'team' : 'pro',
+    seats: entry.tier === 'team' ? Math.max(1, Math.min(1000, Math.floor(Number(entry.seats) || 1))) : 1,
+    days: entry.days == null ? null : Math.max(1, Math.floor(Number(entry.days))),
+    label: String(entry.label || (entry.tier === 'team' ? 'Team' : 'Pro')),
+    priceLabel: String(entry.priceLabel || ''),
+  };
+}
+
+function computeExp(plan, periodEndIso, nowMs) {
+  if (periodEndIso) {
+    const parsed = Date.parse(periodEndIso);
+    if (Number.isFinite(parsed)) return parsed + GRACE_DAYS * 86400 * 1000;
+  }
+  if (plan.days == null) return null;
+  return nowMs + plan.days * 86400 * 1000;
+}
+
+function extractProductId(data) {
+  if (!data || typeof data !== 'object') return '';
+  if (typeof data.product_id === 'string' && data.product_id) return data.product_id;
+  if (Array.isArray(data.product_cart) && data.product_cart[0] && data.product_cart[0].product_id) {
+    return String(data.product_cart[0].product_id);
+  }
+  return '';
+}
+
+async function kvGetJson(kv, key) {
+  if (!kv) return null;
+  const raw = await kv.get(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+async function kvPutJson(kv, key, val, expirationTtl) {
+  if (!kv) return;
+  await kv.put(key, JSON.stringify(val), expirationTtl ? { expirationTtl } : undefined);
+}
+
+async function sendLicenseEmail(env, fetchImpl, toEmail, token, planLabel) {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM || !toEmail) return;
+  try {
+    await fetchImpl('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM,
+        to: [toEmail],
+        subject: `Your Tickerline ${planLabel} License Key`,
+        text:
+          `Thanks for upgrading to Tickerline ${planLabel}!\n\n` +
+          `Paste this offline license key into the Tickerline Chrome extension popup -> License key -> Activate:\n\n` +
+          `${token}\n\n` +
+          `Your extension verifies this key locally with zero network requests.\n`,
+      }),
+    });
+  } catch (e) {
+    // Email is best-effort; buyer can always claim immediately at /claim.
+  }
+}
+
+export function isValidOrderId(id) {
+  return /^[a-zA-Z0-9_-]{4,80}$/.test(String(id || '').trim());
+}
+
+export function evaluateWebhookRevoke({ ordRec = null, subRec = null, hasPaymentId = false, hasSubId = false, reason = 'revoked' }) {
+  return {
+    ord: hasPaymentId ? { ...(ordRec || {}), revoked: true, reason } : ordRec,
+    sub: hasSubId ? { ...(subRec || {}), revoked: true, reason } : subRec,
+  };
+}
+
+export function evaluateWebhookIssue({ existingOrd = null, existingSub = null, type = 'payment.succeeded', exp = null }) {
+  if ((existingOrd && existingOrd.revoked) || (existingSub && existingSub.revoked)) {
+    return { action: 'revoked', reuseToken: false };
+  }
+  const activeExisting = existingOrd || existingSub;
+  const isRenewal = type === 'subscription.renewed';
+  const sameExp = activeExisting && activeExisting.exp === exp;
+  const reuseToken = Boolean(!isRenewal && existingOrd && existingOrd.token && sameExp);
+  return { action: 'issue', reuseToken };
+}
+
+export function evaluateClaimState({ ordRec = null, subRec = null, email = '', remoteStatus = '', remoteEmail = '', hasPlan = false }) {
+  if ((ordRec && ordRec.revoked) || (subRec && subRec.revoked)) {
+    return { allowed: false, reason: 'revoked' };
+  }
+  if (ordRec) {
+    return emailsMatch(ordRec.email, email)
+      ? { allowed: true, source: 'kv', record: ordRec }
+      : { allowed: false, reason: 'mismatch' };
+  }
+  const st = String(remoteStatus || '').toLowerCase();
+  if (FAILURE_STATUSES.has(st) && emailsMatch(remoteEmail, email)) {
+    return { allowed: false, reason: 'failed_payment' };
+  }
+  const validStatus = st === 'succeeded' || st === 'active';
+  if (!validStatus || !hasPlan || !emailsMatch(remoteEmail, email)) {
+    return { allowed: false, reason: 'invalid' };
+  }
+  return { allowed: true, source: 'remote' };
+}
+
+async function fetchDodoOrder(env, fetchImpl, id) {
+  if (!env.DODO_API_KEY || !id) return null;
+  const cleanId = String(id).trim();
+  if (!isValidOrderId(cleanId)) return null;
+  const endpoint = cleanId.startsWith('sub_') ? 'subscriptions' : 'payments';
+  const res = await fetchImpl(`${dodoBaseUrl(env)}/${endpoint}/${encodeURIComponent(cleanId)}`, {
+    headers: { Authorization: `Bearer ${env.DODO_API_KEY}` },
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
+}
+
+function layoutHtml(title, bodyHtml) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escHtml(title)}</title>
+  <style>
+    body{margin:0;background:#0b0c10;color:#eef1f6;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;padding:40px 18px}
+    .wrap{max-width:680px;margin:0 auto}
+    h1{margin:0 0 8px;font-size:28px;letter-spacing:-0.02em}
+    .muted{color:#9aa3b2}
+    a{color:#7eb0ff}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:22px}
+    .card{background:#151821;border:1px solid #262b38;border-radius:12px;padding:18px}
+    .price{font-size:24px;font-weight:700;margin:6px 0}
+    label{display:block;font-size:13px;color:#b7c0cf;margin:12px 0 4px}
+    input{width:100%;min-height:44px;box-sizing:border-box;background:#0e1016;color:#fff;border:1px solid #2f3646;border-radius:8px;padding:10px 12px;font-size:14px}
+    button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box;margin-top:12px;background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}
+    button:hover,.btn:hover{background:#255fd4}
+    .token-box{background:#090a0d;border:1px solid #355087;border-radius:10px;padding:14px;margin-top:14px;word-break:break-all;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+    .err{background:#2d1619;border:1px solid #6e2b33;color:#ffbec4;padding:12px;border-radius:8px;margin-top:14px}
+    .ok{background:#12281d;border:1px solid #26593e;color:#bbf3d4;padding:12px;border-radius:8px;margin-top:14px}
+  </style>
+</head>
+<body><div class="wrap">${bodyHtml}</div></body>
+</html>`;
+}
+
+export function createHandler(deps = {}) {
+  const fetchImpl = deps.fetchImpl || ((...a) => globalThis.fetch(...a));
+  const nowMsFn = deps.nowMs || (() => Date.now());
+
+  return async function handleRequest(request, env = {}) {
+    const url = new URL(request.url);
+    const productMap = parseProductMap(env);
+    const nowMs = nowMsFn();
+    const nowSec = Math.floor(nowMs / 1000);
+
+    // 1. Storefront / upgrade page
+    if (request.method === 'GET' && url.pathname === '/') {
+      const isHttps = url.protocol === 'https:';
+      const paymentStatus = (url.searchParams.get('payment_status') || '').trim().toLowerCase();
+      const retryPlan = getPlan(productMap, (url.searchParams.get('product_id') || '').trim());
+      const cookieProfile = decodeProfileCookie(readCookie(request.headers, PREFILL_COOKIE));
+      const plans = Object.entries(productMap)
+        .map(([id, p]) => getPlan(productMap, id))
+        .filter(Boolean);
+      const cards = plans.length
+        ? plans
+            .map(
+              (p) => `<div class="card">
+                <div><strong>${escHtml(p.label)}</strong></div>
+                <div class="price">${escHtml(p.priceLabel || (p.days ? `${p.days} days` : 'Lifetime'))}</div>
+                <div class="muted">${p.tier === 'team' ? `Up to ${p.seats} seats · Brand Kits` : 'Liquid Glass, QR, Logos, All 15 Looks'}</div>
+                <form method="post" action="/buy" class="buy-form">
+                  <input type="hidden" name="product_id" value="${escHtml(p.productId)}" />
+                  <button type="submit">Continue to Checkout</button>
+                </form>
+              </div>`,
+            )
+            .join('')
+        : `<div class="card"><p>Checkout plans are not configured yet. Set <code>PRODUCT_MAP_JSON</code> in Wrangler config.</p></div>`;
+
+      let statusBanner = '';
+      if (FAILURE_STATUSES.has(paymentStatus)) {
+        const retryForm = retryPlan
+          ? `<form method="post" action="/buy" class="buy-form" style="margin-top:10px">
+               <input type="hidden" name="product_id" value="${escHtml(retryPlan.productId)}" />
+               <button type="submit">Retry ${escHtml(retryPlan.label)}${retryPlan.priceLabel ? ` (${escHtml(retryPlan.priceLabel)})` : ''}</button>
+             </form>`
+          : '';
+        const headline =
+          paymentStatus === 'cancelled' || paymentStatus === 'canceled'
+            ? 'Payment was cancelled.'
+            : 'Payment failed or was declined.';
+        statusBanner = `<div class="err"><strong>${escHtml(headline)}</strong> No charge was completed and no license was issued. Please try your payment again below.${retryForm}</div>`;
+      }
+
+      const incomingScript = cookieProfile
+        ? `try{localStorage.setItem('tl_checkout_profile',${safeInlineJson(JSON.stringify(cookieProfile))});}catch(e){}`
+        : '';
+
+      const profileScript = `<div id="savedProfileBox" class="ok" style="display:none;margin-top:14px">
+        <span id="savedProfileText"></span>
+        <button type="button" id="clearProfileBtn" style="margin:0 0 0 10px;padding:4px 10px;font-size:12px;background:#262b38">Clear</button>
+      </div>
+      <script>
+      (function(){
+        var KEY='tl_checkout_profile';
+        ${incomingScript}
+        function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){return null;}}
+        function render(){
+          var box=document.getElementById('savedProfileBox'),txt=document.getElementById('savedProfileText');
+          var p=load();
+          if(!p){box.style.display='none';return;}
+          var c=p.customer||{},a=p.billing_address||{};
+          var parts=[c.name||c.email,[a.street,a.city,a.state,a.zipcode,a.country].filter(Boolean).join(', ')].filter(Boolean);
+          if(!parts.length){box.style.display='none';return;}
+          txt.textContent='Saved locally for faster checkout: '+parts.join(' · ');
+          box.style.display='block';
+        }
+        document.getElementById('clearProfileBtn').onclick=function(){
+          try{localStorage.removeItem(KEY);}catch(e){}
+          render();
+        };
+        document.addEventListener('submit',function(ev){
+          var f=ev.target;
+          if(!f||!f.classList||!f.classList.contains('buy-form'))return;
+          var p=load();
+          if(!p)return;
+          var inp=f.querySelector('input[name="prefill"]');
+          if(!inp){inp=document.createElement('input');inp.type='hidden';inp.name='prefill';f.appendChild(inp);}
+          inp.value=JSON.stringify(p);
+        });
+        render();
+      })();
+      </script>`;
+
+      const extraHeaders = cookieProfile
+        ? { 'Set-Cookie': buildPrefillCookie('', 0, isHttps) }
+        : {};
+
+      return html(
+        layoutHtml(
+          'Tickerline Pro & Team',
+          `<h1>Upgrade Tickerline</h1>
+           <p class="muted">Offline Ed25519 license key delivered immediately after Dodo Payments checkout. Zero tracking, zero telemetry.</p>
+           ${statusBanner}
+           ${profileScript}
+           <div class="grid">${cards}</div>
+           <p class="muted" style="margin-top:22px">Already paid? <a class="btn" href="/claim">Retrieve License Key</a></p>`,
+        ),
+        200,
+        extraHeaders,
+      );
+    }
+
+    // 2. Create Dodo Checkout Session for server-approved product IDs only
+    if ((request.method === 'POST' || request.method === 'GET') && url.pathname === '/buy') {
+      let productId = url.searchParams.get('product_id') || '';
+      let rawProfile = null;
+      if (request.method === 'POST') {
+        const ct = request.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const body = await request.json().catch(() => null);
+          productId = body && body.product_id ? String(body.product_id) : '';
+          if (body && (body.customer || body.billing_address)) rawProfile = body;
+        } else {
+          const form = await request.formData().catch(() => null);
+          productId = form ? String(form.get('product_id') || '') : '';
+          const prefillStr = form ? form.get('prefill') : '';
+          if (typeof prefillStr === 'string' && prefillStr) {
+            try {
+              rawProfile = JSON.parse(prefillStr);
+            } catch (e) {}
+          }
+        }
+      }
+      const plan = getPlan(productMap, productId);
+      if (!plan) return json({ error: 'Unknown product_id' }, 400);
+      if (!env.DODO_API_KEY) return json({ error: 'DODO_API_KEY not configured' }, 503);
+
+      const profile = sanitizeProfile(rawProfile) || decodeProfileCookie(readCookie(request.headers, PREFILL_COOKIE));
+      const baseCheckout = {
+        product_cart: [{ product_id: plan.productId, quantity: 1 }],
+        return_url: `${url.origin}/claim`,
+      };
+      const checkoutBody = { ...baseCheckout };
+      if (profile && profile.customer) checkoutBody.customer = profile.customer;
+      if (profile && profile.billing_address) checkoutBody.billing_address = profile.billing_address;
+
+      let res = await fetchImpl(`${dodoBaseUrl(env)}/checkouts`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.DODO_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(checkoutBody),
+      });
+      if (!res.ok && (res.status === 400 || res.status === 422) && (checkoutBody.customer || checkoutBody.billing_address)) {
+        res = await fetchImpl(`${dodoBaseUrl(env)}/checkouts`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${env.DODO_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(baseCheckout),
+        });
+      }
+      const session = await res.json().catch(() => null);
+      if (!res.ok || !session || !session.checkout_url) {
+        return json({ error: 'Failed to create checkout session' }, 502);
+      }
+      if (request.method === 'GET' || !(request.headers.get('accept') || '').includes('application/json')) {
+        return new Response(null, {
+          status: 303,
+          headers: { ...BASE_HEADERS, Location: session.checkout_url },
+        });
+      }
+      return json({ checkout_url: session.checkout_url });
+    }
+
+    // 3. Verified Dodo Payments Standard Webhook endpoint
+    if (request.method === 'POST' && url.pathname === '/webhooks/dodo') {
+      const contentLen = Number(request.headers.get('content-length') || 0);
+      if (contentLen > MAX_WEBHOOK_BYTES) return json({ error: 'Payload too large' }, 413);
+      const rawBody = await request.text();
+      if (rawBody.length > MAX_WEBHOOK_BYTES) return json({ error: 'Payload too large' }, 413);
+
+      const sigCheck = await verifyStandardWebhook(rawBody, request.headers, env.DODO_WEBHOOK_SECRET, nowSec);
+      if (!sigCheck.ok) {
+        return json({ error: 'Unauthorized', reason: sigCheck.reason }, 401);
+      }
+
+      const dedupKey = `wh:${sigCheck.webhookId}`;
+      if (await kvGetJson(env.BILLING_KV, dedupKey)) {
+        return json({ received: true, duplicate: true });
+      }
+
+      let event;
+      try {
+        event = JSON.parse(rawBody);
+      } catch (e) {
+        return json({ error: 'Invalid JSON' }, 400);
+      }
+
+      const type = String(event && event.type ? event.type : '');
+      const data = (event && event.data) || {};
+      const paymentId = typeof data.payment_id === 'string' ? data.payment_id : '';
+      const subscriptionId = typeof data.subscription_id === 'string' ? data.subscription_id : '';
+
+      // Revocation events take permanent precedence on this order/subscription
+      const revokeTypes = new Set([
+        'payment.refunded',
+        'refund.succeeded',
+        'dispute.opened',
+        'dispute.lost',
+        'subscription.cancelled',
+        'subscription.failed',
+        'subscription.expired',
+      ]);
+
+      if (revokeTypes.has(type)) {
+        const prevOrd = paymentId ? await kvGetJson(env.BILLING_KV, `ord:${paymentId}`) : null;
+        const prevSub = subscriptionId ? await kvGetJson(env.BILLING_KV, `sub:${subscriptionId}`) : null;
+        const revokedState = evaluateWebhookRevoke({
+          ordRec: prevOrd,
+          subRec: prevSub,
+          hasPaymentId: Boolean(paymentId),
+          hasSubId: Boolean(subscriptionId),
+          reason: type,
+        });
+        if (paymentId) await kvPutJson(env.BILLING_KV, `ord:${paymentId}`, revokedState.ord, ORDER_TTL_SEC);
+        if (subscriptionId) await kvPutJson(env.BILLING_KV, `sub:${subscriptionId}`, revokedState.sub, ORDER_TTL_SEC);
+        await kvPutJson(env.BILLING_KV, dedupKey, { type, at: nowSec }, WEBHOOK_DEDUP_TTL_SEC);
+        return json({ received: true, revoked: true });
+      }
+
+      const issueTypes = new Set(['payment.succeeded', 'subscription.active', 'subscription.renewed']);
+      if (issueTypes.has(type)) {
+        const expectedStatus = type === 'payment.succeeded' ? 'succeeded' : 'active';
+        if (data.status && data.status !== expectedStatus) {
+          await kvPutJson(env.BILLING_KV, dedupKey, { type, ignored: true }, WEBHOOK_DEDUP_TTL_SEC);
+          return json({ received: true, ignored: 'status_mismatch' });
+        }
+
+        const productId = extractProductId(data);
+        const plan = getPlan(productMap, productId);
+        if (!plan) {
+          await kvPutJson(env.BILLING_KV, dedupKey, { type, ignored: 'unknown_product' }, WEBHOOK_DEDUP_TTL_SEC);
+          return json({ received: true, ignored: 'unknown_product' });
+        }
+
+        const email = normalizeEmail(data.customer && data.customer.email);
+        const primaryId = paymentId || subscriptionId;
+        if (!primaryId || !email) {
+          return json({ error: 'Missing order identifier or email' }, 400);
+        }
+
+        // Preserve revocation across BOTH ord: and sub:, and mint fresh tokens on renewal
+        const existingOrd = paymentId ? await kvGetJson(env.BILLING_KV, `ord:${paymentId}`) : null;
+        const existingSub = subscriptionId ? await kvGetJson(env.BILLING_KV, `sub:${subscriptionId}`) : null;
+        const exp = computeExp(plan, data.current_period_end, nowMs);
+        const decision = evaluateWebhookIssue({ existingOrd, existingSub, type, exp });
+
+        if (decision.action === 'revoked') {
+          if (paymentId && !(existingOrd && existingOrd.revoked)) {
+            await kvPutJson(
+              env.BILLING_KV,
+              `ord:${paymentId}`,
+              { ...(existingOrd || {}), revoked: true, reason: (existingSub && existingSub.reason) || 'revoked' },
+              ORDER_TTL_SEC,
+            );
+          }
+          await kvPutJson(env.BILLING_KV, dedupKey, { type, skipped: 'revoked' }, WEBHOOK_DEDUP_TTL_SEC);
+          return json({ received: true, revoked: true });
+        }
+
+        const token = decision.reuseToken
+          ? existingOrd.token
+          : await signLicenseToken(
+              { jti: primaryId, tier: plan.tier, seats: plan.seats, email, iat: nowMs, exp },
+              env.TL_PRIV_KEY,
+            );
+
+        const record = {
+          revoked: false,
+          email,
+          productId: plan.productId,
+          tier: plan.tier,
+          seats: plan.seats,
+          exp,
+          token,
+          updatedAt: nowSec,
+        };
+        if (paymentId) await kvPutJson(env.BILLING_KV, `ord:${paymentId}`, record, ORDER_TTL_SEC);
+        if (subscriptionId) await kvPutJson(env.BILLING_KV, `sub:${subscriptionId}`, record, ORDER_TTL_SEC);
+        await kvPutJson(env.BILLING_KV, dedupKey, { type, issued: true }, WEBHOOK_DEDUP_TTL_SEC);
+
+        if (!decision.reuseToken) {
+          await sendLicenseEmail(env, fetchImpl, email, token, plan.label);
+        }
+        return json({ received: true, issued: true });
+      }
+
+      await kvPutJson(env.BILLING_KV, dedupKey, { type, ignored: true }, WEBHOOK_DEDUP_TTL_SEC);
+      return json({ received: true });
+    }
+
+    // 4. Verified License Claim page & API (requires BOTH verified order + matching buyer email)
+    if (url.pathname === '/claim' && request.method === 'GET') {
+      const orderId = url.searchParams.get('payment_id') || url.searchParams.get('subscription_id') || '';
+      const preEmail = url.searchParams.get('email') || '';
+      const statusParam = (url.searchParams.get('status') || '').trim().toLowerCase();
+
+      if (FAILURE_STATUSES.has(statusParam)) {
+        const remote = orderId ? await fetchDodoOrder(env, fetchImpl, orderId).catch(() => null) : null;
+        const pid = extractProductId(remote);
+        const profile = sanitizeProfile(remote);
+        const dest = `${url.origin}/?payment_status=${encodeURIComponent(statusParam)}${pid ? `&product_id=${encodeURIComponent(pid)}` : ''}`;
+        const headers = { ...BASE_HEADERS, Location: dest };
+        if (profile) {
+          headers['Set-Cookie'] = buildPrefillCookie(encodeProfileCookie(profile), 600, url.protocol === 'https:');
+        }
+        return new Response(null, {
+          status: 303,
+          headers,
+        });
+      }
+
+      const pendingBanner =
+        statusParam === 'processing' || statusParam === 'pending'
+          ? `<div class="ok">Payment is still processing. Wait a few seconds and click Verify below, or <a href="/">return to plans</a>.</div>`
+          : '';
+
+      return html(
+        layoutHtml(
+          'Claim Tickerline License',
+          `<h1>Activate Tickerline Pro</h1>
+           <p class="muted">Enter your checkout email and Payment or Subscription ID. We verify your purchase with Dodo and show your offline key.</p>
+           ${pendingBanner}
+           <div class="card">
+             <form method="post" action="/claim">
+               <label for="order_id">Payment or Subscription ID</label>
+               <input id="order_id" name="order_id" value="${escHtml(orderId)}" placeholder="pay_... or sub_..." required />
+               <label for="email">Checkout Email</label>
+               <input id="email" type="email" name="email" value="${escHtml(preEmail)}" placeholder="you@company.com" required />
+               <button type="submit">Verify &amp; Show License Key</button>
+             </form>
+           </div>
+           <p class="muted" style="margin-top:16px"><a href="/">Back to plans &amp; checkout</a></p>`,
+        ),
+      );
+    }
+
+    if (url.pathname === '/claim' && request.method === 'POST') {
+      const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+      const rlKey = `rl:${ip}`;
+      const rl = (await kvGetJson(env.BILLING_KV, rlKey)) || { count: 0 };
+      if (rl.count >= MAX_CLAIM_FAILURES) {
+        return json({ error: 'Too many failed attempts. Please wait 10 minutes.' }, 429);
+      }
+
+      const ct = request.headers.get('content-type') || '';
+      const wantsJson = ct.includes('application/json') || (request.headers.get('accept') || '').includes('application/json');
+      let orderId = '';
+      let email = '';
+      if (ct.includes('application/json')) {
+        const body = await request.json().catch(() => null);
+        orderId = String((body && (body.order_id || body.payment_id || body.subscription_id)) || '').trim();
+        email = normalizeEmail(body && body.email);
+      } else {
+        const form = await request.formData().catch(() => null);
+        orderId = String((form && (form.get('order_id') || form.get('payment_id') || form.get('subscription_id'))) || '').trim();
+        email = normalizeEmail(form && form.get('email'));
+      }
+
+      const fail = async (statusCode, msg, retryProductId = '', retryProfile = null) => {
+        await kvPutJson(env.BILLING_KV, rlKey, { count: rl.count + 1 }, RATE_WINDOW_SEC);
+        if (wantsJson) return json({ error: msg }, statusCode);
+        const retryPlan = getPlan(productMap, retryProductId);
+        const prefillInput = retryProfile
+          ? `<input type="hidden" name="prefill" value="${escHtml(JSON.stringify(retryProfile))}" />`
+          : '';
+        const cacheScript = retryProfile
+          ? `<script>try{localStorage.setItem('tl_checkout_profile',${safeInlineJson(JSON.stringify(retryProfile))});}catch(e){}</script>`
+          : '';
+        const retryBtn = retryPlan
+          ? `<form method="post" action="/buy" style="display:inline-block;margin-right:10px">
+               <input type="hidden" name="product_id" value="${escHtml(retryPlan.productId)}" />
+               ${prefillInput}
+               <button type="submit">Retry ${escHtml(retryPlan.label)} Payment</button>
+             </form>`
+          : `<a class="btn" href="/" style="margin-right:10px">Back to Payment</a>`;
+        return html(
+          layoutHtml(
+            'Claim Failed',
+            `<h1>Could Not Verify Purchase</h1>
+             <div class="err">${escHtml(msg)}</div>
+             <p>${retryBtn}<a class="btn" href="/claim">Try Claim Again</a></p>
+             ${cacheScript}`,
+          ),
+          statusCode,
+        );
+      };
+
+      if (!orderId || !email) return fail(400, 'Both Payment/Subscription ID and email are required.');
+      if (!isValidOrderId(orderId)) return fail(400, 'Invalid Payment or Subscription ID format.');
+
+      const kvPrefix = orderId.startsWith('sub_') ? 'sub:' : 'ord:';
+      let record = await kvGetJson(env.BILLING_KV, `${kvPrefix}${orderId}`);
+      if (record && record.revoked) {
+        return fail(403, 'This order was refunded, disputed, or cancelled.');
+      }
+
+      if (!record) {
+        // Fallback: verify directly server-to-server against Dodo API
+        const remote = await fetchDodoOrder(env, fetchImpl, orderId);
+        const remoteSubId = remote && typeof remote.subscription_id === 'string' ? remote.subscription_id : '';
+        const linkedSub = remoteSubId && kvPrefix !== 'sub:' ? await kvGetJson(env.BILLING_KV, `sub:${remoteSubId}`) : null;
+        const productId = extractProductId(remote);
+        const plan = getPlan(productMap, productId);
+        const remoteEmail = normalizeEmail(remote && remote.customer && remote.customer.email);
+        const claimCheck = evaluateClaimState({
+          ordRec: null,
+          subRec: linkedSub,
+          email,
+          remoteStatus: remote && remote.status,
+          remoteEmail,
+          hasPlan: Boolean(plan),
+        });
+        if (!claimCheck.allowed) {
+          if (claimCheck.reason === 'revoked') {
+            return fail(403, 'This order was refunded, disputed, or cancelled.');
+          }
+          if (claimCheck.reason === 'failed_payment') {
+            return fail(
+              403,
+              'This payment failed or was cancelled. Please try your payment again.',
+              productId,
+              sanitizeProfile(remote),
+            );
+          }
+          return fail(403, 'Order not found, unpaid, or email does not match.');
+        }
+        const exp = computeExp(plan, remote.current_period_end, nowMs);
+        const token = await signLicenseToken(
+          { jti: orderId, tier: plan.tier, seats: plan.seats, email: remoteEmail, iat: nowMs, exp },
+          env.TL_PRIV_KEY,
+        );
+        record = {
+          revoked: false,
+          email: remoteEmail,
+          productId: plan.productId,
+          tier: plan.tier,
+          seats: plan.seats,
+          exp,
+          token,
+          updatedAt: nowSec,
+        };
+        await kvPutJson(env.BILLING_KV, `${kvPrefix}${orderId}`, record, ORDER_TTL_SEC);
+      } else if (!emailsMatch(record.email, email)) {
+        return fail(403, 'Order not found, unpaid, or email does not match.');
+      }
+
+      if (wantsJson) {
+        return json({ token: record.token, tier: record.tier, seats: record.seats, exp: record.exp });
+      }
+      return html(
+        layoutHtml(
+          'Your Tickerline License Key',
+          `<h1>Your License Key is Ready</h1>
+           <div class="ok">Verified offline Ed25519 key for <strong>${escHtml(record.email)}</strong> (${escHtml(record.tier.toUpperCase())}).</div>
+           <div class="token-box" id="tok">${escHtml(record.token)}</div>
+           <button type="button" id="copyBtn">Copy Key</button>
+           <p class="muted" style="margin-top:16px">Open the Tickerline extension in Chrome -> License key -> paste &amp; click Activate.</p>
+           <script>document.getElementById('copyBtn').onclick=()=>{navigator.clipboard.writeText(document.getElementById('tok').textContent);document.getElementById('copyBtn').textContent='Copied!';};</script>`,
+        ),
+      );
+    }
+
+    return json({ error: 'Not found' }, 404);
+  };
+}
+
+export default {
+  fetch: createHandler(),
+};

@@ -414,7 +414,7 @@
 
     if (pos.startsWith('float-')) {
       const isLeft = pos.endsWith('-left');
-      const cardSize = Math.round(Math.min(h * 0.22, Math.max(r.h * 1.42, h * 0.14)));
+      const cardSize = Math.round(Math.min(h * 0.24, Math.max(r.h * 1.6, h * 0.16)));
       if (cardSize < 24 || cardSize > w * 0.35) return { barRect: r, qbox: null };
       const gap = Math.max(6, Math.round(h * 0.015));
       const margin = bar.shape === 'pill' ? Math.max(gap, Math.round(Math.min(r.h * 0.18, w * 0.04))) : gap;
@@ -502,16 +502,26 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     const { size: n, modules } = box.qr;
-    const inner = box.size * 0.84;
-    const cell = inner / n;
-    const x0 = box.x + (box.size - inner) / 2;
-    const y0 = box.y + (box.size - inner) / 2;
+    const maxInner = box.size * 0.86;
+    const modPx = Math.floor(maxInner / n);
+    // Use integer module pixels when >= 2px so white gaps stay razor-sharp;
+    // at tiny sizes snap cumulative edges cleanly without Math.ceil overdraw.
+    const inner = modPx >= 2 ? modPx * n : maxInner;
+    const cell = modPx >= 2 ? modPx : maxInner / n;
+    const x0 = Math.round(box.x + (box.size - inner) / 2);
+    const y0 = Math.round(box.y + (box.size - inner) / 2);
     ctx.fillStyle = '#0B0B0D';
     for (let r = 0; r < n; r++) {
+      const y1 = y0 + Math.round(r * cell);
+      const y2 = y0 + Math.round((r + 1) * cell);
+      const mh = y2 - y1;
+      if (mh <= 0) continue;
       for (let c = 0; c < n; c++) {
-        if (modules[r * n + c]) {
-          ctx.fillRect(x0 + c * cell, y0 + r * cell, Math.ceil(cell), Math.ceil(cell));
-        }
+        if (!modules[r * n + c]) continue;
+        const x1 = x0 + Math.round(c * cell);
+        const x2 = x0 + Math.round((c + 1) * cell);
+        const mw = x2 - x1;
+        if (mw > 0) ctx.fillRect(x1, y1, mw, mh);
       }
     }
     ctx.restore();

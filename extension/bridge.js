@@ -9,6 +9,9 @@
 (() => {
   'use strict';
   const KEY = 'meetStripCfg';
+  const L = typeof MeetStripLicense !== 'undefined' ? MeetStripLicense : null;
+  const LICENSE_KEY = (L && L.STORAGE_KEY) || 'meetStripLicense';
+  const SAFE_IMAGE_DATA_URL = /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,/i;
 
   function dataUrlToBlob(url) {
     const comma = url.indexOf(',');
@@ -23,9 +26,11 @@
   let lastLogoUrl = null;
   let lastLogoBlob = null;
   let lastLogoKey = 0;
+  let lastToken = null;
+  let lastLicenseRes = null;
 
   function logoFor(logo) {
-    if (typeof logo !== 'string' || !logo.startsWith('data:')) {
+    if (typeof logo !== 'string' || !SAFE_IMAGE_DATA_URL.test(logo)) {
       lastLogoUrl = null;
       lastLogoBlob = null;
       return { logoBlob: null, logoKey: 0 };
@@ -43,14 +48,37 @@
     return { logoBlob: blob, logoKey: lastLogoKey };
   }
 
-  async function send() {
-    let saved;
+  async function resolveLicense(token) {
+    if (!L) return null;
+    const raw = typeof token === 'string' ? token.trim() : '';
+    if (!raw) {
+      lastToken = '';
+      lastLicenseRes = null;
+      return null;
+    }
+    if (raw === lastToken && lastLicenseRes) return lastLicenseRes;
+    lastToken = raw;
     try {
-      saved = (await chrome.storage.local.get(KEY))[KEY];
+      lastLicenseRes = await L.verifyToken(raw);
+    } catch (e) {
+      lastLicenseRes = { valid: false, reason: 'invalid' };
+    }
+    return lastLicenseRes;
+  }
+
+  async function send() {
+    let all;
+    try {
+      all = await chrome.storage.local.get(L ? [KEY, LICENSE_KEY] : KEY);
     } catch (e) {
       return; // extension reloaded while the tab stayed open
     }
-    const { logo, ...cfg } = saved || {};
+    const saved = all && all[KEY];
+    const lic = L ? await resolveLicense(all && all[LICENSE_KEY]) : null;
+    const safeCfg = L && saved && typeof L.sanitizeForTier === 'function'
+      ? L.sanitizeForTier(saved, lic)
+      : saved;
+    const { logo, ...cfg } = safeCfg || {};
     const { logoBlob, logoKey } = logoFor(logo);
     window.postMessage({ __meetStrip: 'cfg', cfg, logoBlob, logoKey }, location.origin);
   }
@@ -59,7 +87,7 @@
     if (e.origin === location.origin && e.data && e.data.__meetStrip === 'ready') send();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[KEY]) send();
+    if (area === 'local' && (changes[KEY] || changes[LICENSE_KEY])) send();
   });
   send();
 })();
