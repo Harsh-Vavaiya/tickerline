@@ -303,6 +303,12 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     expect(csp).toContain('form-action');
     expect(csp).toContain('https://checkout.dodopayments.com');
     expect(csp).toContain('https://test.checkout.dodopayments.com');
+
+    // Plan slugs used by docs/index.html resolve in both Test and Live maps via GET /buy?plan=...
+    const slugBuy = await handle(new Request('https://pay.test/buy?plan=team', { method: 'GET' }), env);
+    expect(slugBuy.status).toBe(303);
+    expect(slugBuy.headers.get('location')).toBe('https://checkout.dodopayments.com/sess_1');
+    expect(seenCheckoutBody.product_cart).toEqual([{ product_id: 'pdt_team', quantity: 1 }]);
   });
 
   it('redirects failed or cancelled Dodo returns from /claim back to payment with cached address retry', async () => {

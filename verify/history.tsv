@@ -54,3 +54,7 @@ ts	id	event	commit	hash	note	result
 2026-12-08T12:06:00Z	suite-contracts	run	86d8223	5677e03008333d6f	exit 0, 2.3 s	holds
 2026-12-08T12:06:02Z	entitlement-model	sync	86d8223	a7e6bd54862ceaaa	Restored Test-mode Dodo config & PRO_ENFORCED=false until Dodo merchant verification completes	holds
 2026-12-08T12:06:03Z	suite-contracts	sync	86d8223	5677e03008333d6f	Restored Test-mode config; all 131/131 Vitest tests pass	holds
+2026-12-08T12:10:55Z	entitlement-model	run	784d11b	0702563f98a08a7c	exit 0, 0.2 s	holds
+2026-12-08T12:10:55Z	suite-contracts	run	784d11b	5677e03008333d6f	exit 0, 2.4 s	holds
+2026-12-08T12:10:58Z	entitlement-model	sync	784d11b	0702563f98a08a7c	Added stable plan slug routing (pro_monthly/pro_annual/pro_lifetime/team) and HTML 502 error page on /buy	holds
+2026-12-08T12:10:58Z	suite-contracts	sync	784d11b	5677e03008333d6f	Verified updated tests/billing.test.js slug routing across 131/131 tests	holds

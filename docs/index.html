@@ -40,9 +40,10 @@
   ul { padding-left: 18px; margin: 0 0 14px; }
   li { margin-bottom: 7px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 18px 0 8px; }
-  .card { border: 1px solid var(--line); border-radius: 11px; padding: 15px 16px; background: var(--ink-2); }
+  .card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; padding: 15px 16px; background: var(--ink-2); }
   .card b { display: block; margin-bottom: 4px; font-size: 14.5px; }
-  .card span { color: var(--muted); font-size: 14px; }
+  .card span { color: var(--muted); font-size: 14px; flex: 1; }
+  .card .btn { margin-top: 12px; width: 100%; }
   footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 0 60px; color: var(--muted); font-size: 14px; }
   footer .links { display: flex; flex-wrap: wrap; gap: 2px 18px; }
   footer a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 4px; white-space: nowrap; }
@@ -76,6 +77,8 @@
   <div class="cta">
     <a class="btn primary" href="#install">Install</a>
     <a class="btn" href="#pricing">Pricing</a>
+    <a class="btn" href="https://tickerline-billing.tickerline.workers.dev/">Upgrade</a>
+    <a class="btn" href="https://tickerline-billing.tickerline.workers.dev/claim">Claim Key</a>
     <a class="btn" href="terms.html">Terms</a>
     <a class="btn" href="privacy.html">Privacy</a>
   </div>
@@ -156,12 +159,12 @@
 
 <h3 id="pricing">Pricing</h3>
 <div class="grid">
-  <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, text bars, and 4 classic looks.</span></div>
-  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span></div>
-  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span></div>
-  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span></div>
+  <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, text bars, and 4 classic looks.</span><a class="btn" href="#install">Install Free</a></div>
+  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_annual">Get Pro Annual ($39/yr)</a><a class="btn" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_monthly" style="margin-top:8px">Pro Monthly ($6/mo)</a></div>
+  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_lifetime">Get Lifetime ($49 once)</a></div>
+  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Get Team ($39/mo)</a></div>
 </div>
-<p class="muted" style="font-size:14px">Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy. See <a href="terms.html">Terms &amp; Pricing</a>.</p>
+<p class="muted" style="font-size:14px">Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy. <a href="https://tickerline-billing.tickerline.workers.dev/claim">Retrieve License Key</a> · <a href="terms.html">Terms &amp; Pricing</a>.</p>
 
 <h3 id="install">Install</h3>
 <p>

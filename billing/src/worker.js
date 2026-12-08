@@ -171,6 +171,22 @@ function getPlan(productMap, productId) {
   };
 }
 
+function resolvePlanInput(productMap, productId, planSlug) {
+  const direct = getPlan(productMap, productId);
+  if (direct) return direct;
+  const slug = String(planSlug || '').trim().toLowerCase();
+  if (!slug) return null;
+  for (const id of Object.keys(productMap)) {
+    const p = getPlan(productMap, id);
+    if (!p) continue;
+    if (slug === 'team' && p.tier === 'team') return p;
+    if (slug === 'pro_monthly' && p.tier === 'pro' && p.days && p.days <= 45) return p;
+    if (slug === 'pro_annual' && p.tier === 'pro' && p.days && p.days >= 300) return p;
+    if (slug === 'pro_lifetime' && p.tier === 'pro' && p.days === null) return p;
+  }
+  return null;
+}
+
 function computeExp(plan, periodEndIso, nowMs) {
   if (periodEndIso) {
     const parsed = Date.parse(periodEndIso);
@@ -497,19 +513,24 @@ export function createHandler(deps = {}) {
       );
     }
 
-    // 2. Create Dodo Checkout Session for server-approved product IDs only
+    // 2. Create Dodo Checkout Session for server-approved product IDs or stable plan slugs
     if ((request.method === 'POST' || request.method === 'GET') && url.pathname === '/buy') {
       let productId = url.searchParams.get('product_id') || '';
+      let planSlug = url.searchParams.get('plan') || '';
       let rawProfile = null;
+      let isJsonReq = (request.headers.get('accept') || '').includes('application/json');
       if (request.method === 'POST') {
         const ct = request.headers.get('content-type') || '';
         if (ct.includes('application/json')) {
+          isJsonReq = true;
           const body = await request.json().catch(() => null);
           productId = body && body.product_id ? String(body.product_id) : '';
+          planSlug = body && body.plan ? String(body.plan) : planSlug;
           if (body && (body.customer || body.billing_address)) rawProfile = body;
         } else {
           const form = await request.formData().catch(() => null);
           productId = form ? String(form.get('product_id') || '') : '';
+          planSlug = form ? String(form.get('plan') || planSlug) : planSlug;
           const prefillStr = form ? form.get('prefill') : '';
           if (typeof prefillStr === 'string' && prefillStr) {
             try {
@@ -518,7 +539,7 @@ export function createHandler(deps = {}) {
           }
         }
       }
-      const plan = getPlan(productMap, productId);
+      const plan = resolvePlanInput(productMap, productId, planSlug);
       if (!plan) return json({ error: 'Unknown product_id' }, 400);
       if (!env.DODO_API_KEY) return json({ error: 'DODO_API_KEY not configured' }, 503);
 
@@ -551,9 +572,19 @@ export function createHandler(deps = {}) {
       }
       const session = await res.json().catch(() => null);
       if (!res.ok || !session || !session.checkout_url) {
-        return json({ error: 'Failed to create checkout session' }, 502);
+        if (isJsonReq) return json({ error: 'Failed to create checkout session' }, 502);
+        return html(
+          layoutHtml(
+            'Checkout Unavailable',
+            `<h1>Checkout Temporarily Unavailable</h1>
+             <div class="err">Dodo Payments could not start a checkout session right now. Please try again in a moment or inspect all plans below.</div>
+             <p><a class="btn" href="/">View All Plans</a> <a class="btn btn-sec" href="https://harsh-vavaiya.github.io/tickerline/">Back to Website</a></p>`,
+            env.SUPPORT_EMAIL,
+          ),
+          502,
+        );
       }
-      if (request.method === 'GET' || !(request.headers.get('accept') || '').includes('application/json')) {
+      if (request.method === 'GET' || !isJsonReq) {
         return new Response(null, {
           status: 303,
           headers: { ...BASE_HEADERS, Location: session.checkout_url },
