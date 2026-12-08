@@ -72,8 +72,8 @@ export function renderPrivacy(md) {
   p,li { color:#C9CDD2; }
   p { margin:0 0 13px; }
   ul { padding-left:18px; } li { margin-bottom:6px; }
-  a { color:var(--accent); }
-  code { background:var(--ink-2); padding:1px 5px; border-radius:4px; font-size:13.5px; }
+  a { color:var(--accent); overflow-wrap:anywhere; }
+  code { background:var(--ink-2); padding:1px 5px; border-radius:4px; font-size:13.5px; overflow-wrap:anywhere; }
   .back { display:inline-flex; align-items:center; min-height:44px; margin-bottom:16px; font-size:14.5px; text-decoration:none; }
 </style>
 </head>

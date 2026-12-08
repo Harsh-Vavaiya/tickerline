@@ -89,9 +89,10 @@ what everyone else is getting — not a mirrored, blurred approximation of it.
 
 PRIVACY
 
-Tickerline runs only on meet.google.com. Your settings and logo are stored on
-your own computer. Nothing is sent to us, because there is no server to send it
-to. The extension makes no network requests at all.
+Tickerline runs only on meet.google.com. Your settings, logos, and camera
+frames stay on your own computer. Free usage makes no network requests at all.
+If you activate a Pro or Team key, the extension periodically verifies only
+your license key and an anonymous install ID to enforce seat limits and refunds.
 
 There is no account to create and nothing to sign into. Your settings live on
 the computer you set them up on.
@@ -110,8 +111,8 @@ trademark of Google LLC.
 
 The core strip and 4 classic looks are free with no account required. Optional
 Pro and Team licenses unlock Liquid Glass, all 15 looks, custom logos, QR
-badges, saved profiles, and Brand Kits (verified 100% offline with zero network
-requests). Support the project: https://buymeacoffee.com/hrpatelishd
+badges, saved profiles, and Brand Kits (verified locally with a 7-day device
+lease). Support the project: https://buymeacoffee.com/hrpatelishd
 
 Questions or problems: harshvavaiya+tickerline@gmail.com
 Source and issue tracker: https://github.com/Harsh-Vavaiya/tickerline

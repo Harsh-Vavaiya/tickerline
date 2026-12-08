@@ -46,6 +46,7 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     return {
       BILLING_KV: kv,
       TL_PRIV_KEY: privB64,
+      TL_PUB_KEY: pubB64,
       DODO_WEBHOOK_SECRET: webhookSecret,
       DODO_API_KEY: 'dodo_secret_test',
       DODO_ENV: 'test',
@@ -675,5 +676,87 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     expect(html429.status).toBe(429);
     expect(html429.headers.get('content-type')).toContain('text/html');
     expect(await html429.text()).toContain('Back to Plans');
+  });
+
+  it('enforces hybrid seat limits, releases seats on /deactivate, blocks post-claim refunds on /verify, and pushes renewal tokens', async () => {
+    const productMapWithLife = {
+      ...productMap,
+      pdt_pro_life: { tier: 'pro', seats: 1, days: null, label: 'Pro Lifetime', priceLabel: '$49 once' },
+    };
+    const handle = createHandler({ nowMs: () => nowMs });
+    const env = { ...makeEnv(), PRODUCT_MAP_JSON: JSON.stringify(productMapWithLife) };
+
+    // 1. Purchase & claim Pro Lifetime (exp: null)
+    const buyBody = JSON.stringify({
+      type: 'payment.succeeded',
+      data: { payment_id: 'pay_life_1', status: 'succeeded', customer: { email: 'life@acme.com' }, product_id: 'pdt_pro_life' },
+    });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(buyBody, webhookSecret, 'hyb_1', nowSec), body: buyBody }), env);
+    const { token: lifeTok } = await (await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.1' }, body: JSON.stringify({ order_id: 'pay_life_1', email: 'life@acme.com' }) }),
+      env,
+    )).json();
+
+    // 2. Pro allows up to 2 device seats and signs TL2 lease verifiable by extension/license.js
+    const v1 = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: lifeTok, deviceId: 'tl_dev_alpha_1' }) }), env);
+    expect(v1.status).toBe(200);
+    const j1 = await v1.json();
+    expect(j1.valid).toBe(true);
+    expect(j1.activeSeats).toBe(1);
+    expect(j1.seatLimit).toBe(2);
+    const lease1 = await L.verifyLease(j1.leaseToken, 'pay_life_1', 'tl_dev_alpha_1', nowMs, pubB64);
+    expect(lease1.valid).toBe(true);
+    expect(lease1.seatLimit).toBe(2);
+
+    const v2 = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: lifeTok, deviceId: 'tl_dev_beta_2' }) }), env);
+    expect(v2.status).toBe(200);
+    expect((await v2.json()).activeSeats).toBe(2);
+
+    // 3rd device must hit 403 seat_limit
+    const v3 = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: lifeTok, deviceId: 'tl_dev_gamma_3' }) }), env);
+    expect(v3.status).toBe(403);
+    expect(await v3.json()).toEqual({ valid: false, reason: 'seat_limit', activeSeats: 2, seatLimit: 2 });
+
+    // Deactivate device 1 -> device 3 can now claim the freed seat
+    const deact = await handle(new Request('https://pay.test/deactivate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: lifeTok, deviceId: 'tl_dev_alpha_1' }) }), env);
+    expect(deact.status).toBe(200);
+    expect((await deact.json()).activeSeats).toBe(1);
+
+    const v3Retry = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: lifeTok, deviceId: 'tl_dev_gamma_3' }) }), env);
+    expect(v3Retry.status).toBe(200);
+    expect((await v3Retry.json()).activeSeats).toBe(2);
+
+    // 3. Refunding Lifetime AFTER claim blocks future /verify calls immediately even though token exp is null
+    const refBody = JSON.stringify({ type: 'refund.succeeded', data: { payment_id: 'pay_life_1' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(refBody, webhookSecret, 'hyb_2', nowSec), body: refBody }), env);
+    const vPostRefund = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: lifeTok, deviceId: 'tl_dev_gamma_3' }) }), env);
+    expect(vPostRefund.status).toBe(403);
+    expect(await vPostRefund.json()).toEqual({ valid: false, reason: 'revoked' });
+
+    // 4. Subscription renewal pushes refreshedToken on /verify + Team allows 10 devices and blocks 11th
+    const teamSub = JSON.stringify({ type: 'payment.succeeded', data: { payment_id: 'pay_tm_1', subscription_id: 'sub_tm_1', status: 'succeeded', customer: { email: 'team@acme.com' }, product_id: 'pdt_team' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(teamSub, webhookSecret, 'hyb_3', nowSec), body: teamSub }), env);
+    const { token: teamTok1 } = await (await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.2' }, body: JSON.stringify({ order_id: 'sub_tm_1', email: 'team@acme.com' }) }),
+      env,
+    )).json();
+
+    for (let i = 1; i <= 10; i++) {
+      const vr = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: teamTok1, deviceId: `tl_team_dev_${i}` }) }), env);
+      expect(vr.status).toBe(200);
+    }
+    const v11 = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: teamTok1, deviceId: 'tl_team_dev_11' }) }), env);
+    expect(v11.status).toBe(403);
+    expect((await v11.json()).reason).toBe('seat_limit');
+
+    // Renewal updates sub:sub_tm_1 token -> /verify on team_dev_1 returns refreshedToken automatically
+    const renNext = new Date((nowSec + 86400 * 65) * 1000).toISOString();
+    const renBody = JSON.stringify({ type: 'subscription.renewed', data: { payment_id: 'pay_tm_2', subscription_id: 'sub_tm_1', status: 'active', next_billing_date: renNext, customer: { email: 'team@acme.com' }, product_id: 'pdt_team' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(renBody, webhookSecret, 'hyb_4', nowSec), body: renBody }), env);
+    const vrRen = await handle(new Request('https://pay.test/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: teamTok1, deviceId: 'tl_team_dev_1' }) }), env);
+    const renJson = await vrRen.json();
+    expect(vrRen.status).toBe(200);
+    expect(renJson.refreshedToken).toBeTruthy();
+    expect(renJson.refreshedToken).not.toBe(teamTok1);
   });
 });

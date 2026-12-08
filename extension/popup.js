@@ -30,8 +30,9 @@
     exportKit: $('exportKit'), importKit: $('importKit'), kitFile: $('kitFile'), shareApp: $('shareApp'),
     licenseDetails: $('licenseDetails'), licenseSummary: $('licenseSummary'), licenseKey: $('licenseKey'),
     activateLicense: $('activateLicense'), licenseStatus: $('licenseStatus'), upgradeLink: $('upgradeLink'),
+    deactivateSeat: $('deactivateSeat'), seatStatus: $('seatStatus'),
     upgradeBanner: $('upgradeBanner'), upgradeMsg: $('upgradeMsg'),
-    upgradeKeyBtn: $('upgradeKeyBtn'), upgradeBannerLink: $('upgradeBannerLink'),
+    upgradeKeyBtn: $('upgradeKeyBtn'), upgradeBannerLink: $('upgradeBannerLink'), dismissBanner: $('dismissBanner'),
     tabBtnLook: $('tabBtnLook'), tabBtnText: $('tabBtnText'), tabBtnKit: $('tabBtnKit'),
     tabLook: $('tabLook'), tabText: $('tabText'), tabKit: $('tabKit'),
     preview: $('preview'),
@@ -116,7 +117,11 @@
     el.qrHint.hidden = false;
     const pos = el.qrPos ? el.qrPos.value : state.qrPos || 'bottom-right';
     const targetBar = pos.includes('top') ? state.top : state.bottom;
-    if (!/^https?:\/\//i.test(raw)) {
+    if (targetBar && !targetBar.enabled) {
+      const stripLabel = pos.includes('top') ? 'Top strip' : 'Bottom strip';
+      el.qrHint.textContent = `${stripLabel} is hidden; enable Show on ${stripLabel} to display this QR badge.`;
+      el.qrHint.className = 'caption hint-warn';
+    } else if (!/^https?:\/\//i.test(raw)) {
       el.qrHint.textContent = 'Start with https:// so phones open it directly as a link.';
       el.qrHint.className = 'caption hint-warn';
     } else if (raw.length > 64) {
@@ -704,28 +709,69 @@
       if (el.upgradeLink) { el.upgradeLink.href = L.CHECKOUT_URL; el.upgradeLink.hidden = false; }
       if (el.upgradeBannerLink) { el.upgradeBannerLink.href = L.CHECKOUT_URL; el.upgradeBannerLink.hidden = false; }
     }
-    const saved = (await chrome.storage.local.get(L.STORAGE_KEY))[L.STORAGE_KEY];
+    const keys = [L.STORAGE_KEY, L.LEASE_KEY, L.DEVICE_ID_KEY, L.ONLINE_STATUS_KEY].filter(Boolean);
+    const initial = await chrome.storage.local.get(keys);
+    const saved = (initial && initial[L.STORAGE_KEY]) || '';
     if (saved && el.licenseKey) el.licenseKey.value = saved;
 
     const refresh = async (token, persistOnDowngrade = false) => {
-      if (!token) {
+      const cleanToken = String(token || '').trim();
+      const got = await chrome.storage.local.get(keys);
+      const leaseRaw = (got && got[L.LEASE_KEY]) || '';
+      const deviceId = (got && got[L.DEVICE_ID_KEY]) || '';
+      const onlineState = (got && got[L.ONLINE_STATUS_KEY]) || null;
+
+      if (!cleanToken) {
         licenseRes = null;
         el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier · Upgrade to Pro' : 'Pro & Team unlocked (Beta)';
-        el.licenseStatus.textContent = 'Verified offline. Zero network requests.';
+        el.licenseStatus.textContent = 'Free mode uses zero network requests. Keys check device seats every 7 days.';
+        if (el.seatStatus) el.seatStatus.textContent = '';
+        if (el.deactivateSeat) el.deactivateSeat.hidden = true;
       } else {
-        const res = await L.verifyToken(token);
-        licenseRes = res;
-        if (res.valid) {
-          const tierLabel = res.tier === 'team' ? `Team (${res.seats || 1} seats)` : 'Pro';
-          el.licenseSummary.textContent = `${tierLabel} active`;
-          el.licenseStatus.textContent = res.email ? `Licensed to ${res.email}` : 'License verified offline.';
+        const tokRes = await L.verifyToken(cleanToken);
+        const leaseRes = typeof L.verifyLease === 'function'
+          ? await L.verifyLease(leaseRaw, tokRes.jti || '', deviceId)
+          : null;
+        const effective = typeof L.resolveEffectiveLicense === 'function'
+          ? L.resolveEffectiveLicense({ tokenResult: tokRes, leaseResult: leaseRes, onlineState, deviceId })
+          : tokRes;
+        licenseRes = effective;
+
+        if (!tokRes.valid) {
+          if (tokRes.reason === 'unconfigured') {
+            el.licenseSummary.textContent = 'Pro & Team unlocked (Beta)';
+            el.licenseStatus.textContent = 'Hybrid key verifier ready; beta unlocked.';
+          } else {
+            el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier (Invalid key)' : 'Pro & Team unlocked (Beta)';
+            el.licenseStatus.textContent = `License not active (${tokRes.reason}).`;
+          }
+          if (el.seatStatus) el.seatStatus.textContent = '';
+          if (el.deactivateSeat) el.deactivateSeat.hidden = true;
+        } else if (effective.valid) {
+          const tierLabel = effective.tier === 'team' ? `Team (${effective.seats || 1} seats)` : 'Pro';
+          el.licenseSummary.textContent = effective.beta ? `${tierLabel} unlocked (Beta)` : `${tierLabel} active`;
+          el.licenseStatus.textContent = effective.email ? `Licensed to ${effective.email}` : 'License verified.';
           if (el.upgradeBanner) el.upgradeBanner.hidden = true;
-        } else if (res.reason === 'unconfigured') {
-          el.licenseSummary.textContent = 'Pro & Team unlocked (Beta)';
-          el.licenseStatus.textContent = 'Offline key verifier ready; beta unlocked.';
+          if (el.seatStatus) {
+            el.seatStatus.textContent = effective.activeSeats && effective.seatLimit
+              ? `Device seat ${effective.activeSeats} of ${effective.seatLimit} active (7-day offline lease).`
+              : '7-day offline seat lease active.';
+          }
+          if (el.deactivateSeat) el.deactivateSeat.hidden = false;
         } else {
-          el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier (Invalid key)' : 'Pro & Team unlocked (Beta)';
-          el.licenseStatus.textContent = `License not active (${res.reason}).`;
+          el.licenseSummary.textContent = L.PRO_ENFORCED ? 'Free tier (Verification needed)' : 'Pro & Team unlocked (Beta)';
+          const r = effective.reason;
+          if (r === 'seat_limit') {
+            el.licenseStatus.textContent = `Seat limit reached (${effective.activeSeats}/${effective.seatLimit}). Deactivate another device first.`;
+          } else if (r === 'revoked') {
+            el.licenseStatus.textContent = 'License was refunded or cancelled.';
+          } else if (r === 'lease_expired') {
+            el.licenseStatus.textContent = '7-day offline lease expired. Connect to internet & click Activate.';
+          } else {
+            el.licenseStatus.textContent = 'Click Activate while online to register this device seat.';
+          }
+          if (el.seatStatus) el.seatStatus.textContent = '';
+          if (el.deactivateSeat) el.deactivateSeat.hidden = false;
         }
       }
       renderProLocks();
@@ -749,11 +795,104 @@
     };
     await refresh(saved, false);
 
+    // Silent background re-check if lease is missing or older than 24h
+    if (saved && typeof L.verifyOnline === 'function') {
+      const tokRes = await L.verifyToken(saved);
+      if (tokRes.valid) {
+        const devId = await L.getOrCreateDeviceId(chrome.storage.local);
+        const got = await chrome.storage.local.get(L.LEASE_KEY);
+        const leaseRes = await L.verifyLease(got[L.LEASE_KEY], tokRes.jti || '', devId);
+        if (!leaseRes.valid || Date.now() - leaseRes.checkedAt >= (L.LEASE_RECHECK_MS || 86400000)) {
+          L.verifyOnline({ token: saved, deviceId: devId }).then(async (out) => {
+            if (!out || out.networkError) return;
+            if (out.valid) {
+              const updates = {
+                [L.LEASE_KEY]: out.leaseToken,
+                [L.ONLINE_STATUS_KEY]: { status: 'active', checkedAt: Date.now(), activeSeats: out.activeSeats, seatLimit: out.seatLimit },
+              };
+              if (out.refreshedToken && out.refreshedToken !== saved) {
+                updates[L.STORAGE_KEY] = out.refreshedToken;
+                if (el.licenseKey) el.licenseKey.value = out.refreshedToken;
+              }
+              await chrome.storage.local.set(updates);
+              await refresh(out.refreshedToken || saved, true);
+            } else {
+              await chrome.storage.local.set({
+                [L.LEASE_KEY]: '',
+                [L.ONLINE_STATUS_KEY]: { status: out.reason || 'revoked', checkedAt: Date.now(), activeSeats: out.activeSeats, seatLimit: out.seatLimit },
+              });
+              await refresh(saved, true);
+            }
+          }).catch(() => {});
+        }
+      }
+    }
+
     if (el.activateLicense) {
       el.activateLicense.addEventListener('click', async () => {
         const token = (el.licenseKey.value || '').trim();
-        await chrome.storage.local.set({ [L.STORAGE_KEY]: token });
-        await refresh(token, true);
+        if (!token) {
+          await chrome.storage.local.set({ [L.STORAGE_KEY]: '', [L.LEASE_KEY]: '', [L.ONLINE_STATUS_KEY]: null });
+          await refresh('', true);
+          return;
+        }
+        const tokRes = await L.verifyToken(token);
+        if (!tokRes.valid) {
+          await chrome.storage.local.set({ [L.STORAGE_KEY]: token, [L.LEASE_KEY]: '', [L.ONLINE_STATUS_KEY]: null });
+          await refresh(token, true);
+          return;
+        }
+        el.activateLicense.disabled = true;
+        const origLabel = el.activateLicense.textContent;
+        el.activateLicense.textContent = 'Checking...';
+        try {
+          const deviceId = typeof L.getOrCreateDeviceId === 'function'
+            ? await L.getOrCreateDeviceId(chrome.storage.local)
+            : '';
+          const out = typeof L.verifyOnline === 'function'
+            ? await L.verifyOnline({ token, deviceId })
+            : { ok: false, networkError: true };
+          if (out.valid) {
+            const finalTok = out.refreshedToken || token;
+            if (out.refreshedToken && el.licenseKey) el.licenseKey.value = finalTok;
+            await chrome.storage.local.set({
+              [L.STORAGE_KEY]: finalTok,
+              [L.LEASE_KEY]: out.leaseToken,
+              [L.ONLINE_STATUS_KEY]: { status: 'active', checkedAt: Date.now(), activeSeats: out.activeSeats, seatLimit: out.seatLimit },
+            });
+            await refresh(finalTok, true);
+            status(`Activated (${out.activeSeats}/${out.seatLimit} device seats).`);
+          } else if (!out.networkError) {
+            await chrome.storage.local.set({
+              [L.STORAGE_KEY]: token,
+              [L.LEASE_KEY]: '',
+              [L.ONLINE_STATUS_KEY]: { status: out.reason || 'revoked', checkedAt: Date.now(), activeSeats: out.activeSeats, seatLimit: out.seatLimit },
+            });
+            await refresh(token, true);
+            status(out.reason === 'seat_limit' ? 'Seat limit reached on another device.' : 'License revoked or invalid.', true);
+          } else {
+            await chrome.storage.local.set({ [L.STORAGE_KEY]: token, [L.LEASE_KEY]: '', [L.ONLINE_STATUS_KEY]: { status: 'verify_required', checkedAt: Date.now() } });
+            await refresh(token, true);
+            status('Connect once to register this device seat.', true);
+          }
+        } finally {
+          el.activateLicense.disabled = false;
+          el.activateLicense.textContent = origLabel;
+        }
+      });
+    }
+
+    if (el.deactivateSeat) {
+      el.deactivateSeat.addEventListener('click', async () => {
+        const token = (el.licenseKey.value || '').trim();
+        const deviceId = (await chrome.storage.local.get(L.DEVICE_ID_KEY))[L.DEVICE_ID_KEY] || '';
+        if (token && deviceId && typeof L.deactivateOnline === 'function') {
+          await L.deactivateOnline({ token, deviceId });
+        }
+        if (el.licenseKey) el.licenseKey.value = '';
+        await chrome.storage.local.set({ [L.STORAGE_KEY]: '', [L.LEASE_KEY]: '', [L.ONLINE_STATUS_KEY]: null });
+        await refresh('', true);
+        status('Device seat released.');
       });
     }
   }
@@ -774,6 +913,11 @@
         switchTab('kit');
         if (el.licenseDetails) el.licenseDetails.open = true;
         if (el.licenseKey) el.licenseKey.focus();
+      });
+    }
+    if (el.dismissBanner) {
+      el.dismissBanner.addEventListener('click', () => {
+        if (el.upgradeBanner) el.upgradeBanner.hidden = true;
       });
     }
     await wireProfilesAndKits();

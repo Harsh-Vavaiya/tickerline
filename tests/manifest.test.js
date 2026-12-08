@@ -33,9 +33,9 @@ describe('manifest.json', () => {
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it('requests only the storage permission (least privilege)', () => {
-    expect(manifest.permissions).toEqual(['storage']);
-    expect(manifest.host_permissions ?? []).toEqual([]);
+  it('requests least-privilege permissions (storage, alarms, and billing verification host only)', () => {
+    expect(manifest.permissions).toEqual(['storage', 'alarms']);
+    expect(manifest.host_permissions ?? []).toEqual(['https://tickerline-billing.tickerline.workers.dev/*']);
   });
 
   it('only runs content scripts on Google Meet, never on all URLs', () => {

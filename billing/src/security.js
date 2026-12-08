@@ -142,6 +142,80 @@ export async function signLicenseToken(opts, privKeyPkcs8B64) {
   return `TL1.${bytesToB64Url(payloadBytes)}.${bytesToB64Url(new Uint8Array(sig))}`;
 }
 
+export function b64UrlToBytes(str) {
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const b64 = (str + pad).replace(/-/g, '+').replace(/_/g, '/');
+  return b64ToBytes(b64);
+}
+
+/**
+ * Signs a short-lived hybrid lease proof `TL2.<payload>.<sig>` binding a license jti + deviceId.
+ */
+export async function signLeaseToken(opts, privKeyPkcs8B64) {
+  if (!privKeyPkcs8B64) throw new Error('TL_PRIV_KEY missing');
+  const nowMs = Number.isFinite(Number(opts.checkedAt)) ? Math.floor(Number(opts.checkedAt)) : Date.now();
+  const leaseUntil = Number.isFinite(Number(opts.leaseUntil)) ? Math.floor(Number(opts.leaseUntil)) : nowMs + 7 * 86400 * 1000;
+  const payloadObj = {
+    v: 2,
+    kind: 'lease',
+    jti: String(opts.jti || ''),
+    deviceId: String(opts.deviceId || ''),
+    checkedAt: nowMs,
+    leaseUntil,
+    activeSeats: Math.max(1, Math.floor(Number(opts.activeSeats) || 1)),
+    seatLimit: Math.max(1, Math.floor(Number(opts.seatLimit) || 1)),
+  };
+  const payloadBytes = textEncoder.encode(JSON.stringify(payloadObj));
+  const key = await globalThis.crypto.subtle.importKey(
+    'pkcs8',
+    b64ToBytes(privKeyPkcs8B64),
+    { name: 'Ed25519' },
+    false,
+    ['sign'],
+  );
+  const sig = await globalThis.crypto.subtle.sign('Ed25519', key, payloadBytes);
+  return `TL2.${bytesToB64Url(payloadBytes)}.${bytesToB64Url(new Uint8Array(sig))}`;
+}
+
+/**
+ * Verifies a signed TL1 license token or TL2 lease token against an Ed25519 SPKI public key.
+ */
+export async function verifySignedToken(token, spkiPubB64, { expectedPrefix = 'TL1', nowMs = Date.now() } = {}) {
+  const raw = String(token || '').trim();
+  if (!raw) return { valid: false, reason: 'empty' };
+  if (raw.length > 4096 || !spkiPubB64) return { valid: false, reason: raw.length > 4096 ? 'format' : 'unconfigured' };
+  const parts = raw.split('.');
+  if (parts.length !== 3 || parts[0] !== expectedPrefix) return { valid: false, reason: 'format' };
+  try {
+    const payloadBytes = b64UrlToBytes(parts[1]);
+    const sigBytes = b64UrlToBytes(parts[2]);
+    if (sigBytes.length !== 64) return { valid: false, reason: 'format' };
+    const key = await globalThis.crypto.subtle.importKey(
+      'spki',
+      b64ToBytes(spkiPubB64),
+      { name: 'Ed25519' },
+      false,
+      ['verify'],
+    );
+    const ok = await globalThis.crypto.subtle.verify('Ed25519', key, sigBytes, payloadBytes);
+    if (!ok) return { valid: false, reason: 'signature' };
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { valid: false, reason: 'invalid' };
+    }
+    const expVal = expectedPrefix === 'TL2' ? payload.leaseUntil : payload.exp;
+    if (expVal != null) {
+      if (typeof expVal === 'boolean' || expVal === '') return { valid: false, reason: 'invalid' };
+      const exp = Number(expVal);
+      if (!Number.isFinite(exp) || exp < 0) return { valid: false, reason: 'invalid' };
+      if (exp < nowMs) return { valid: false, reason: 'expired', payload };
+    }
+    return { valid: true, payload };
+  } catch (e) {
+    return { valid: false, reason: 'invalid' };
+  }
+}
+
 export function escHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')

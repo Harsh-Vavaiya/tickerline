@@ -240,6 +240,7 @@
       <span class="upgrade-actions">
         <button class="btn sm primary" id="upgradeKeyBtn" type="button">Enter key</button>
         <a class="btn sm" id="upgradeBannerLink" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+        <button class="btn sm" id="dismissBanner" type="button" aria-label="Dismiss upgrade banner">&times;</button>
       </span>
     </div>
   </div>
@@ -439,8 +440,12 @@
           <button class="btn sm" id="activateLicense" type="button">Activate</button>
         </div>
         <div class="row caption" style="margin-top:6px">
-          <span id="licenseStatus">Verified offline. Zero network requests.</span>
+          <span id="licenseStatus">Verified locally with 7-day device seat lease.</span>
           <a id="upgradeLink" class="support" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+        </div>
+        <div class="row caption" style="margin-top:4px">
+          <span id="seatStatus"></span>
+          <button class="btn sm" id="deactivateSeat" type="button" hidden>Deactivate device</button>
         </div>
       </details>
       <div class="caption" style="margin-top:10px">

@@ -1,5 +1,5 @@
 import "../extension/license.js";
-import { evaluateClaimState, evaluateWebhookIssue, evaluateWebhookRevoke } from "../billing/src/worker.js";
+import { evaluateClaimState, evaluateSeatCheck, evaluateWebhookIssue, evaluateWebhookRevoke } from "../billing/src/worker.js";
 
 const L = globalThis.MeetStripLicense;
 const num = (value, fallback) => (value === undefined ? fallback : Number(value));
@@ -31,7 +31,31 @@ function computeExtSafe(claimedTier, claimedExp, now) {
   if (tier === "free") {
     return out.qrUrl === "" && out.logo === null && out.top.fill === "glass";
   }
-  return out.qrUrl === PRO_CFG.qrUrl && out.logo === PRO_CFG.logo && out.top.fill === "liquid";
+  const sLimit = claimedTier === "team" ? 10 : 2;
+  const leased = L.resolveEffectiveLicense({
+    tokenResult: { ...res, jti: "j1" },
+    leaseResult: { valid: true, jti: "j1", deviceId: "d1", leaseUntil: now + 1, activeSeats: 1, seatLimit: sLimit },
+    deviceId: "d1",
+    enforce: true,
+  });
+  const rev = L.resolveEffectiveLicense({
+    tokenResult: { ...res, jti: "j1" },
+    leaseResult: { valid: true, jti: "j1", deviceId: "d1", leaseUntil: now + 1 },
+    onlineState: { status: "revoked" },
+    deviceId: "d1",
+    enforce: true,
+  });
+  const full = evaluateSeatCheck({ seatRec: { devices: [{ id: "d1" }, { id: "d2" }] }, deviceId: "d3", seatLimit: 2, nowSec: now });
+  const freed = evaluateSeatCheck({ seatRec: { devices: [{ id: "d1" }, { id: "d2" }] }, deviceId: "d1", seatLimit: 2, nowSec: now, remove: true });
+  return (
+    leased.valid &&
+    !rev.valid &&
+    !full.allowed &&
+    freed.activeSeats === 1 &&
+    out.qrUrl === PRO_CFG.qrUrl &&
+    out.logo === PRO_CFG.logo &&
+    out.top.fill === "liquid"
+  );
 }
 
 function makeOrd(s) {

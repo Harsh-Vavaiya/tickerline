@@ -114,4 +114,54 @@ describe('MeetStripLicense (offline Ed25519)', () => {
     expect(sanitized.bottom.fill).toBe('solid');
     expect(L.sanitizeForTier(tampered, proRes, true)).toBe(tampered);
   });
+
+  it('verifies signed TL2 leases and resolves hybrid online/offline grace states safely', async () => {
+    const now = 1_750_000_000_000;
+    const tok = sign({ jti: 'pay_h1', tier: 'pro', email: 'h@acme.com', seats: 1, exp: null });
+    const tokRes = await L.verifyToken(tok, now, pubB64);
+
+    function signLease(obj) {
+      const payload = Buffer.from(JSON.stringify(obj), 'utf8');
+      const sig = crypto.sign(null, payload, privateKey);
+      return `TL2.${b64Url(payload)}.${b64Url(sig)}`;
+    }
+
+    const leaseTok = signLease({
+      v: 2,
+      kind: 'lease',
+      jti: 'pay_h1',
+      deviceId: 'tl_dev_123456',
+      checkedAt: now,
+      leaseUntil: now + 7 * 86400 * 1000,
+      activeSeats: 1,
+      seatLimit: 2,
+    });
+    const leaseRes = await L.verifyLease(leaseTok, 'pay_h1', 'tl_dev_123456', now + 86400_000, pubB64);
+    expect(leaseRes.valid).toBe(true);
+
+    // Valid lease grants Pro within 7d offline window
+    const active = L.resolveEffectiveLicense({ tokenResult: tokRes, leaseResult: leaseRes, deviceId: 'tl_dev_123456', enforce: true });
+    expect(active.valid).toBe(true);
+    expect(active.tier).toBe('pro');
+
+    // Different deviceId or missing lease rejects when enforce=true
+    const wrongDev = await L.verifyLease(leaseTok, 'pay_h1', 'tl_dev_other', now, pubB64);
+    expect(wrongDev.valid).toBe(false);
+    expect(L.resolveEffectiveLicense({ tokenResult: tokRes, leaseResult: wrongDev, deviceId: 'tl_dev_other', enforce: true }).reason).toBe('verify_required');
+
+    // Expired lease (>7d offline) triggers lease_expired
+    const expiredLease = await L.verifyLease(leaseTok, 'pay_h1', 'tl_dev_123456', now + 8 * 86400 * 1000, pubB64);
+    expect(L.resolveEffectiveLicense({ tokenResult: tokRes, leaseResult: expiredLease, deviceId: 'tl_dev_123456', enforce: true }).reason).toBe('lease_expired');
+
+    // Server revocation status immediately locks out even within lease window
+    const revoked = L.resolveEffectiveLicense({
+      tokenResult: tokRes,
+      leaseResult: leaseRes,
+      onlineState: { status: 'revoked', checkedAt: now },
+      deviceId: 'tl_dev_123456',
+      enforce: true,
+    });
+    expect(revoked.valid).toBe(false);
+    expect(revoked.reason).toBe('revoked');
+  });
 });

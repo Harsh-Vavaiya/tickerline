@@ -11,6 +11,9 @@
   const KEY = 'meetStripCfg';
   const L = typeof MeetStripLicense !== 'undefined' ? MeetStripLicense : null;
   const LICENSE_KEY = (L && L.STORAGE_KEY) || 'meetStripLicense';
+  const LEASE_KEY = (L && L.LEASE_KEY) || 'meetStripLicenseLease';
+  const DEVICE_ID_KEY = (L && L.DEVICE_ID_KEY) || 'meetStripDeviceId';
+  const ONLINE_STATUS_KEY = (L && L.ONLINE_STATUS_KEY) || 'meetStripLicenseOnline';
   const SAFE_IMAGE_DATA_URL = /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,/i;
 
   function dataUrlToBlob(url) {
@@ -26,7 +29,7 @@
   let lastLogoUrl = null;
   let lastLogoBlob = null;
   let lastLogoKey = 0;
-  let lastToken = null;
+  let lastLicSig = null;
   let lastLicenseRes = null;
 
   function logoFor(logo) {
@@ -48,18 +51,28 @@
     return { logoBlob: blob, logoKey: lastLogoKey };
   }
 
-  async function resolveLicense(token) {
+  async function resolveLicense(all) {
     if (!L) return null;
-    const raw = typeof token === 'string' ? token.trim() : '';
+    const raw = typeof all[LICENSE_KEY] === 'string' ? all[LICENSE_KEY].trim() : '';
+    const leaseRaw = typeof all[LEASE_KEY] === 'string' ? all[LEASE_KEY].trim() : '';
+    const deviceId = typeof all[DEVICE_ID_KEY] === 'string' ? all[DEVICE_ID_KEY].trim() : '';
+    const onlineState = all[ONLINE_STATUS_KEY] || null;
+    const sig = `${raw}|${leaseRaw}|${deviceId}|${onlineState ? `${onlineState.status}:${onlineState.checkedAt}` : ''}`;
     if (!raw) {
-      lastToken = '';
+      lastLicSig = '';
       lastLicenseRes = null;
       return null;
     }
-    if (raw === lastToken && lastLicenseRes) return lastLicenseRes;
-    lastToken = raw;
+    if (sig === lastLicSig && lastLicenseRes) return lastLicenseRes;
+    lastLicSig = sig;
     try {
-      lastLicenseRes = await L.verifyToken(raw);
+      const tokRes = await L.verifyToken(raw);
+      const leaseRes = typeof L.verifyLease === 'function'
+        ? await L.verifyLease(leaseRaw, tokRes.jti || '', deviceId)
+        : null;
+      lastLicenseRes = typeof L.resolveEffectiveLicense === 'function'
+        ? L.resolveEffectiveLicense({ tokenResult: tokRes, leaseResult: leaseRes, onlineState, deviceId })
+        : tokRes;
     } catch (e) {
       lastLicenseRes = { valid: false, reason: 'invalid' };
     }
@@ -69,12 +82,12 @@
   async function send() {
     let all;
     try {
-      all = await chrome.storage.local.get(L ? [KEY, LICENSE_KEY] : KEY);
+      all = await chrome.storage.local.get(L ? [KEY, LICENSE_KEY, LEASE_KEY, DEVICE_ID_KEY, ONLINE_STATUS_KEY] : KEY);
     } catch (e) {
       return; // extension reloaded while the tab stayed open
     }
     const saved = all && all[KEY];
-    const lic = L ? await resolveLicense(all && all[LICENSE_KEY]) : null;
+    const lic = L ? await resolveLicense(all || {}) : null;
     const safeCfg = L && saved && typeof L.sanitizeForTier === 'function'
       ? L.sanitizeForTier(saved, lic)
       : saved;
@@ -87,7 +100,7 @@
     if (e.origin === location.origin && e.data && e.data.__meetStrip === 'ready') send();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes[KEY] || changes[LICENSE_KEY])) send();
+    if (area === 'local' && (changes[KEY] || changes[LICENSE_KEY] || changes[LEASE_KEY] || changes[ONLINE_STATUS_KEY])) send();
   });
   send();
 })();

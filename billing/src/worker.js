@@ -10,7 +10,9 @@
  * - Signs offline Ed25519 TL1.<payload>.<sig> tokens using secret TL_PRIV_KEY.
  */
 
-import { bytesToB64Url, emailsMatch, escHtml, normalizeEmail, signLicenseToken, verifyStandardWebhook } from './security.js';
+import { bytesToB64Url, emailsMatch, escHtml, normalizeEmail, signLeaseToken, signLicenseToken, verifySignedToken, verifyStandardWebhook } from './security.js';
+
+const DEFAULT_PUB_KEY_SPKI_B64 = 'MCowBQYDK2VwAyEAP2e7B5meeBs9afg2gdzVCZ2mOccBf3AnJdnH6Xbj2y0=';
 
 const MAX_WEBHOOK_BYTES = 64 * 1024;
 const MAX_CLAIM_FAILURES = 10;
@@ -30,10 +32,18 @@ const BASE_HEADERS = {
 const HTML_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self' https://*.dodopayments.com https://test.checkout.dodopayments.com https://checkout.dodopayments.com; frame-ancestors 'none'; base-uri 'none'";
 
-function json(data, status = 200) {
+function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders },
+  });
+}
+
+function corsJson(data, status = 200) {
+  return json(data, status, {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
   });
 }
 
@@ -224,6 +234,46 @@ export function isValidOrderId(id) {
   return /^[a-zA-Z0-9_-]{4,80}$/.test(String(id || '').trim());
 }
 
+export function isValidDeviceId(id) {
+  return /^[a-zA-Z0-9_-]{8,80}$/.test(String(id || '').trim());
+}
+
+export function evaluateSeatCheck({ seatRec = null, deviceId = '', seatLimit = 2, nowSec = 0, remove = false }) {
+  const cleanId = String(deviceId || '').trim();
+  const limit = Math.max(1, Math.floor(Number(seatLimit) || 1));
+  const raw = Array.isArray(seatRec && seatRec.devices) ? seatRec.devices : [];
+  const devices = raw
+    .filter((d) => d && typeof d.id === 'string' && d.id)
+    .map((d) => ({ id: d.id, seenAt: Number(d.seenAt) || nowSec }));
+
+  if (remove) {
+    const next = devices.filter((d) => d.id !== cleanId);
+    return {
+      allowed: true,
+      changed: next.length !== devices.length,
+      devices: next,
+      activeSeats: next.length,
+      seatLimit: limit,
+    };
+  }
+
+  const existing = devices.find((d) => d.id === cleanId);
+  if (existing) {
+    existing.seenAt = nowSec;
+    return { allowed: true, changed: true, devices, activeSeats: devices.length, seatLimit: limit };
+  }
+  if (devices.length >= limit) {
+    return { allowed: false, reason: 'seat_limit', changed: false, devices, activeSeats: devices.length, seatLimit: limit };
+  }
+  devices.push({ id: cleanId, seenAt: nowSec });
+  return { allowed: true, changed: true, devices, activeSeats: devices.length, seatLimit: limit };
+}
+
+async function shortTokenKey(token) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', textEncoder.encode(String(token || '')));
+  return `tok_${bytesToB64Url(new Uint8Array(digest)).slice(0, 22)}`;
+}
+
 export function evaluateWebhookRevoke({ ordRec = null, subRec = null, hasPaymentId = false, hasSubId = false, reason = 'revoked' }) {
   return {
     ord: hasPaymentId ? { ...(ordRec || {}), revoked: true, reason } : ordRec,
@@ -318,7 +368,17 @@ function layoutHtml(title, bodyHtml, supportEmail = 'harshvavaiya+tickerline@gma
 <script>
 document.addEventListener('submit',function(e){
   var b=e.target&&e.target.querySelector('button[type="submit"]');
-  if(b){b.disabled=true;b.textContent=e.target.action.indexOf('/claim')!==-1?'Verifying...':'Connecting to Dodo...';}
+  if(b){
+    if(!b.dataset.origText)b.dataset.origText=b.textContent;
+    b.disabled=true;
+    b.textContent=e.target.action.indexOf('/claim')!==-1?'Verifying...':'Connecting to Dodo...';
+  }
+});
+window.addEventListener('pageshow',function(){
+  document.querySelectorAll('button[type="submit"][data-orig-text]').forEach(function(b){
+    b.disabled=false;
+    b.textContent=b.dataset.origText;
+  });
 });
 </script>
 </body>
@@ -425,11 +485,12 @@ export function createHandler(deps = {}) {
         layoutHtml(
           'Tickerline Pro & Team',
           `<h1>Upgrade Tickerline</h1>
-           <p class="muted">Offline license key delivered after Dodo checkout and verified locally in Chrome. 14-day refund policy, zero tracking.</p>
+           <p class="muted">License key delivered after Dodo checkout and verified in Chrome (7-day offline lease per device). 14-day refund policy.</p>
            ${statusBanner}
            ${profileScript}
            <div class="grid">${cards}</div>
            <p class="muted" style="margin-top:22px">Already paid? <a class="btn btn-sec" href="/claim">Retrieve License Key</a></p>`,
+          env.SUPPORT_EMAIL,
         ),
         200,
         extraHeaders,
@@ -729,6 +790,7 @@ export function createHandler(deps = {}) {
              </form>
            </div>
            <p class="muted" style="margin-top:16px"><a class="btn btn-sec" href="/">Back to plans &amp; checkout</a></p>`,
+          env.SUPPORT_EMAIL,
         ),
       );
     }
@@ -748,6 +810,7 @@ export function createHandler(deps = {}) {
             `<h1>Too Many Attempts</h1>
              <div class="err">${escHtml(msg)}</div>
              <p><a class="btn" href="/">Back to Plans</a></p>`,
+            env.SUPPORT_EMAIL,
           ),
           429,
         );
@@ -789,6 +852,7 @@ export function createHandler(deps = {}) {
              <div class="err">${escHtml(msg)}</div>
              <p>${retryBtn}<a class="btn btn-sec" href="/claim">Try Claim Again</a></p>
              ${cacheScript}`,
+            env.SUPPORT_EMAIL,
           ),
           statusCode,
         );
@@ -889,8 +953,154 @@ export function createHandler(deps = {}) {
            <button type="button" id="copyBtn">Copy Key</button>
            <p class="muted" style="margin-top:16px">Open the Tickerline extension in Chrome &rarr; <strong>Kit &amp; License</strong> tab &rarr; paste your key &amp; click <strong>Activate</strong>.</p>
            <script>document.getElementById('copyBtn').onclick=()=>{navigator.clipboard.writeText(document.getElementById('tok').textContent);document.getElementById('copyBtn').textContent='Copied!';};</script>`,
+          env.SUPPORT_EMAIL,
         ),
       );
+    }
+
+    // 5. Hybrid seat & revocation verification (POST /verify, POST /deactivate)
+    if ((url.pathname === '/verify' || url.pathname === '/deactivate') && request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...BASE_HEADERS,
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        },
+      });
+    }
+
+    if (url.pathname === '/verify' && request.method === 'POST') {
+      if (!env.BILLING_KV) return corsJson({ valid: false, reason: 'server_unconfigured' }, 500);
+      let body = null;
+      try {
+        body = await request.json();
+      } catch (e) {
+        return corsJson({ valid: false, reason: 'invalid_json' }, 400);
+      }
+      const token = String((body && body.token) || '').trim();
+      const deviceId = String((body && body.deviceId) || '').trim();
+      if (!isValidDeviceId(deviceId)) {
+        return corsJson({ valid: false, reason: 'invalid_device' }, 400);
+      }
+
+      const pubKey = env.TL_PUB_KEY || DEFAULT_PUB_KEY_SPKI_B64;
+      const ver = await verifySignedToken(token, pubKey, { expectedPrefix: 'TL1', nowMs });
+      if (!ver.valid) {
+        return corsJson({ valid: false, reason: ver.reason || 'invalid' }, ver.reason === 'expired' ? 403 : 401);
+      }
+
+      const payload = ver.payload;
+      const tier = payload.tier === 'team' ? 'team' : 'pro';
+      const seats = tier === 'team' ? Math.max(1, Math.min(1000, Math.floor(Number(payload.seats) || 1))) : 1;
+      const seatLimit = tier === 'team' ? seats : 2;
+      const jti = typeof payload.jti === 'string' ? payload.jti.trim() : '';
+
+      let revoked = false;
+      let refreshedToken = '';
+      let seatGroupKey = jti;
+
+      if (isValidOrderId(jti)) {
+        const kvPrefix = jti.startsWith('sub_') ? 'sub:' : 'ord:';
+        const rec = await kvGetJson(env.BILLING_KV, `${kvPrefix}${jti}`);
+        let linkedSub = kvPrefix === 'sub:' ? rec : null;
+        let linkedOrd = kvPrefix === 'ord:' ? rec : null;
+        if (kvPrefix === 'ord:' && rec && rec.subscriptionId) {
+          linkedSub = await kvGetJson(env.BILLING_KV, `sub:${rec.subscriptionId}`);
+          if (linkedSub) seatGroupKey = rec.subscriptionId;
+        } else if (kvPrefix === 'sub:' && rec) {
+          const pids = Array.isArray(rec.paymentIds) ? rec.paymentIds : (rec.paymentId ? [rec.paymentId] : []);
+          for (const pid of pids) {
+            const ord = await kvGetJson(env.BILLING_KV, `ord:${pid}`);
+            if (ord && ord.revoked) {
+              linkedOrd = ord;
+              break;
+            }
+          }
+        }
+        if ((rec && rec.revoked) || (linkedSub && linkedSub.revoked) || (linkedOrd && linkedOrd.revoked)) {
+          revoked = true;
+        } else {
+          const latest = (linkedSub && linkedSub.token ? linkedSub : rec);
+          if (latest && latest.token && latest.token !== token) {
+            refreshedToken = latest.token;
+          }
+        }
+      }
+
+      if (revoked) {
+        return corsJson({ valid: false, reason: 'revoked' }, 403);
+      }
+
+      const finalSeatKey = seatGroupKey ? `seats:${seatGroupKey}` : `seats:${await shortTokenKey(token)}`;
+      const seatRec = await kvGetJson(env.BILLING_KV, finalSeatKey);
+      const seatRes = evaluateSeatCheck({ seatRec, deviceId, seatLimit, nowSec });
+      if (!seatRes.allowed) {
+        return corsJson(
+          { valid: false, reason: 'seat_limit', activeSeats: seatRes.activeSeats, seatLimit: seatRes.seatLimit },
+          403,
+        );
+      }
+      if (seatRes.changed) {
+        await kvPutJson(env.BILLING_KV, finalSeatKey, { devices: seatRes.devices, updatedAt: nowSec }, ORDER_TTL_SEC);
+      }
+
+      const leaseUntil = nowMs + 7 * 86400 * 1000;
+      const leaseToken = await signLeaseToken(
+        { jti, deviceId, checkedAt: nowMs, leaseUntil, activeSeats: seatRes.activeSeats, seatLimit: seatRes.seatLimit },
+        env.TL_PRIV_KEY,
+      );
+
+      return corsJson({
+        valid: true,
+        tier,
+        seats,
+        exp: payload.exp ?? null,
+        activeSeats: seatRes.activeSeats,
+        seatLimit: seatRes.seatLimit,
+        leaseUntil,
+        leaseToken,
+        ...(refreshedToken ? { refreshedToken } : {}),
+      });
+    }
+
+    if (url.pathname === '/deactivate' && request.method === 'POST') {
+      if (!env.BILLING_KV) return corsJson({ error: 'Server misconfigured' }, 500);
+      let body = null;
+      try {
+        body = await request.json();
+      } catch (e) {
+        return corsJson({ error: 'Invalid JSON' }, 400);
+      }
+      const token = String((body && body.token) || '').trim();
+      const deviceId = String((body && body.deviceId) || '').trim();
+      if (!isValidDeviceId(deviceId)) return corsJson({ error: 'Invalid device ID' }, 400);
+
+      const pubKey = env.TL_PUB_KEY || DEFAULT_PUB_KEY_SPKI_B64;
+      const ver = await verifySignedToken(token, pubKey, { expectedPrefix: 'TL1', nowMs });
+      if (!ver.valid && ver.reason !== 'expired') {
+        return corsJson({ error: 'Invalid license token' }, 401);
+      }
+
+      const payload = ver.payload || {};
+      const tier = payload.tier === 'team' ? 'team' : 'pro';
+      const seats = tier === 'team' ? Math.max(1, Math.min(1000, Math.floor(Number(payload.seats) || 1))) : 1;
+      const seatLimit = tier === 'team' ? seats : 2;
+      const jti = typeof payload.jti === 'string' ? payload.jti.trim() : '';
+
+      let seatGroupKey = jti;
+      if (isValidOrderId(jti) && !jti.startsWith('sub_')) {
+        const rec = await kvGetJson(env.BILLING_KV, `ord:${jti}`);
+        if (rec && rec.subscriptionId) seatGroupKey = rec.subscriptionId;
+      }
+      const finalSeatKey = seatGroupKey ? `seats:${seatGroupKey}` : `seats:${await shortTokenKey(token)}`;
+      const seatRec = await kvGetJson(env.BILLING_KV, finalSeatKey);
+      const seatRes = evaluateSeatCheck({ seatRec, deviceId, seatLimit, nowSec, remove: true });
+      if (seatRes.changed) {
+        await kvPutJson(env.BILLING_KV, finalSeatKey, { devices: seatRes.devices, updatedAt: nowSec }, ORDER_TTL_SEC);
+      }
+      return corsJson({ deactivated: true, activeSeats: seatRes.activeSeats, seatLimit: seatRes.seatLimit });
     }
 
     return json({ error: 'Not found' }, 404);

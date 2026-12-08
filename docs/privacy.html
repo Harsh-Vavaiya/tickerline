@@ -16,8 +16,8 @@
   p,li { color:#C9CDD2; }
   p { margin:0 0 13px; }
   ul { padding-left:18px; } li { margin-bottom:6px; }
-  a { color:var(--accent); }
-  code { background:var(--ink-2); padding:1px 5px; border-radius:4px; font-size:13.5px; }
+  a { color:var(--accent); overflow-wrap:anywhere; }
+  code { background:var(--ink-2); padding:1px 5px; border-radius:4px; font-size:13.5px; overflow-wrap:anywhere; }
   .back { display:inline-flex; align-items:center; min-height:44px; margin-bottom:16px; font-size:14.5px; text-decoration:none; }
 </style>
 </head>
@@ -25,21 +25,23 @@
 <div class="wrap">
 <a class="back" href="index.html">&larr; Tickerline</a>
 <h1>Tickerline — Privacy Policy</h1>
-<p>Last updated: 19 October 2026</p>
+<p>Last updated: 8 December 2026</p>
 <p>Tickerline is a Chrome extension that draws a text and logo strip over your own camera video in Google Meet.</p>
 <h2>The short version</h2>
-<p>Tickerline has no server. It makes no network requests. Nothing you type into it leaves your computer, at all.</p>
+<p>Nothing you type or show on camera leaves your computer. Free usage makes zero network requests. Only active Pro or Team license keys contact our billing endpoint to check seat limits and subscription status.</p>
 <h2>What is stored, and where</h2>
-<p>Tickerline stores the settings you configure: the text on each bar, colours, position and size, the chosen template, logo image, optional QR link, saved profiles, and any optional offline license token.</p>
-<p>These are written to Chrome's extension storage <strong>on your own computer</strong> (<code>chrome.storage.local</code>). They stay there until you change them or remove the extension. Any license token is verified locally in your browser using public-key cryptography with zero network requests.</p>
+<p>Tickerline stores your strip settings on your own computer (<code>chrome.storage.local</code>): text on each bar, colors, layout, template, logo image, optional QR link, saved profiles, optional license key (<code>TL1...</code>), cached 7-day device lease (<code>TL2...</code>), and a random anonymous install ID for seat counting.</p>
+<p>They stay in Chrome until you change them, deactivate your device seat, or remove the extension.</p>
+<h2>What is sent during license verification</h2>
+<ul><li>Free users: zero network requests.</li><li>Paid Pro or Team key holders: when you click <strong>Activate</strong> (and periodically in the background every 24 hours with a 7-day offline grace lease), the extension sends only your license key and a random anonymous install ID to <code>tickerline-billing.tickerline.workers.dev</code> to confirm active subscription status and seat count.</li><li><strong>No PII or strip data:</strong> Your strip text, logos, QR links, camera video, and browsing history are never sent anywhere.</li></ul>
 <h2>What is not collected</h2>
-<ul><li>No analytics, telemetry, crash reporting or usage statistics.</li><li>No account, no sign-in, no identifiers.</li><li>No video or audio is recorded, stored, or transmitted. The extension draws onto camera frames as they pass through your browser and keeps no copy of them.</li><li>No browsing history or data from any other site. The extension runs only on <code>meet.google.com</code>.</li><li>Nothing is sold or shared with third parties, because nothing is collected.</li></ul>
+<ul><li>No analytics, telemetry, crash reporting, or ad trackers.</li><li>No account login required.</li><li>No video or audio is recorded, stored, or transmitted. The extension draws onto camera frames as they pass through your browser and keeps no copy of them.</li><li>No browsing history or data from any other site. The extension runs only on <code>meet.google.com</code>.</li></ul>
 <h2>Camera video</h2>
 <p>Tickerline modifies your outgoing camera frames inside your own browser so the strip appears on them. Those frames go to Google Meet exactly as they otherwise would. The extension never sends video anywhere itself and never retains frames.</p>
 <h2>Permissions, and why</h2>
-<ul><li><strong><code>storage</code></strong> — to keep your settings between calls.</li><li><strong><code>https://meet.google.com/*</code></strong> — to run on Google Meet and draw the strip. The extension has no access to any other site.</li></ul>
+<ul><li><strong><code>storage</code></strong> — to keep your settings, profiles, and cached license lease.</li><li><strong><code>alarms</code></strong> — to periodically refresh an active paid license lease in the background.</li><li><strong><code>https://meet.google.com/*</code></strong> — to run on Google Meet and draw the strip.</li><li><strong><code>https://tickerline-billing.tickerline.workers.dev/*</code></strong> — only to verify paid license status and release device seats when activated.</li></ul>
 <h2>Removing your data</h2>
-<p>Removing the extension from <code>chrome://extensions</code> deletes its settings. There is nothing stored anywhere else to remove.</p>
+<p>Click <strong>Deactivate device</strong> in the extension to free your license seat on the server, then remove the extension from <code>chrome://extensions</code> to delete local data.</p>
 <h2>Changes</h2>
 <p>If this policy changes, the updated version will be published at this address with a new date at the top.</p>
 <h2>Contact</h2>

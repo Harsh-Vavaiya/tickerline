@@ -37,3 +37,11 @@ ts	id	event	commit	hash	note	result
 2026-12-08T10:50:22Z	entitlement-model	run	b2c94a8	f838ae71f84a477f	exit 0, 0.2 s	holds
 2026-12-08T10:50:23Z	suite-contracts	run	b2c94a8	f152e6c43e460ab8	exit 0, 2 s	holds
 2026-12-08T10:50:25Z	suite-contracts	sync	b2c94a8	f152e6c43e460ab8	Added extension/config.js and tools/build-privacy.js to suite-contracts covered paths; all 128 tests pass	holds
+2026-12-08T11:49:19Z	entitlement-model	run	ae8c8f0	a7e6bd54862ceaaa	exit 0, 0.2 s	holds
+2026-12-08T11:49:19Z	suite-contracts	run	ae8c8f0	a02f8cedf286940f	exit 0, 2.7 s	holds
+2026-12-08T11:49:22Z	entitlement-model	sync	ae8c8f0	a7e6bd54862ceaaa	Added hybrid seat limit, TL2 lease signing, and post-claim refund revocation checks to worker.js, license.js, and verify/check.mjs	holds
+2026-12-08T11:49:22Z	suite-contracts	sync	ae8c8f0	a02f8cedf286940f	Verified hybrid security.js TL2 sign/verify, manifest.json least-privilege host_permissions, and privacy/manifest tests across 130/130 Vitest tests	holds
+2026-12-08T11:50:54Z	entitlement-model	run	ae8c8f0	a7e6bd54862ceaaa	exit 0, 0.2 s	holds
+2026-12-08T11:50:54Z	suite-contracts	run	ae8c8f0	267f1cf38506f379	exit 0, 2.6 s	holds
+2026-12-08T11:50:57Z	suite-contracts	sync	ae8c8f0	267f1cf38506f379	Rebuilt docs/privacy.html with overflow-wrap for narrow 280px viewports; all 130 Vitest tests pass	holds
+2026-12-08T11:50:58Z	entitlement-model	sync	ae8c8f0	a7e6bd54862ceaaa	Model verified at 64 states exhaustive pass	holds

@@ -5,7 +5,11 @@
   "version": "1.0.17",
   "description": "Put your name, role and contact details on your camera in Google Meet. A clean broadcast strip that survives background blur.",
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://tickerline-billing.tickerline.workers.dev/*"
   ],
   "background": {
     "service_worker": "background.js"
