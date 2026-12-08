@@ -50,3 +50,7 @@ ts	id	event	commit	hash	note	result
 2026-12-08T11:52:36Z	suite-contracts	run	bb21954	5677e03008333d6f	exit 0, 2.5 s	holds
 2026-12-08T11:52:39Z	suite-contracts	sync	bb21954	5677e03008333d6f	Added extension/background.js daily hybrid license lease alarm tests; all 131 Vitest tests pass	holds
 2026-12-08T11:52:39Z	entitlement-model	sync	bb21954	a7e6bd54862ceaaa	Verified 64 states exhaustive entitlement model pass	holds
+2026-12-08T12:06:00Z	entitlement-model	run	86d8223	a7e6bd54862ceaaa	exit 0, 0.2 s	holds
+2026-12-08T12:06:00Z	suite-contracts	run	86d8223	5677e03008333d6f	exit 0, 2.3 s	holds
+2026-12-08T12:06:02Z	entitlement-model	sync	86d8223	a7e6bd54862ceaaa	Restored Test-mode Dodo config & PRO_ENFORCED=false until Dodo merchant verification completes	holds
+2026-12-08T12:06:03Z	suite-contracts	sync	86d8223	5677e03008333d6f	Restored Test-mode config; all 131/131 Vitest tests pass	holds

@@ -7,9 +7,9 @@ DODO_ENV = "test"
 APP_NAME = "Tickerline"
 SUPPORT_EMAIL = "harshvavaiya+tickerline@gmail.com"
 TL_PUB_KEY = "MCowBQYDK2VwAyEAP2e7B5meeBs9afg2gdzVCZ2mOccBf3AnJdnH6Xbj2y0="
-# Test mode product map (active while DODO_ENV = "test"):
+# Test mode product map:
 PRODUCT_MAP_JSON = '{"pdt_0NtcMoNRkEnDsqoW9yeRX":{"tier":"pro","seats":1,"days":35,"label":"Pro Monthly","priceLabel":"$6 / mo"},"pdt_0NtcMoPK3RuHNNjAtRXiv":{"tier":"pro","seats":1,"days":365,"label":"Pro Annual","priceLabel":"$39 / year"},"pdt_0NtcMoR2aBYFLLcuaHAJP":{"tier":"pro","seats":1,"days":null,"label":"Pro Lifetime","priceLabel":"$49 once"},"pdt_0NtcMoSiqgGFk4Rat7eQq":{"tier":"team","seats":10,"days":35,"label":"Team (10 seats)","priceLabel":"$39 / mo"}}'
-# Live mode product map (uncomment & set DODO_ENV = "live" when deploying Live):
+# Live mode product map:
 # PRODUCT_MAP_JSON = '{"pdt_0NtcNLx2K8NdabxJknMjd":{"tier":"pro","seats":1,"days":35,"label":"Pro Monthly","priceLabel":"$6 / mo"},"pdt_0NtcNLz6kAYCjsPiQtVgp":{"tier":"pro","seats":1,"days":365,"label":"Pro Annual","priceLabel":"$39 / year"},"pdt_0NtcNM0rWOWmqAdUppuup":{"tier":"pro","seats":1,"days":null,"label":"Pro Lifetime","priceLabel":"$49 once"},"pdt_0NtcNM2U0wgm99kGx9iTn":{"tier":"team","seats":10,"days":35,"label":"Team (10 seats)","priceLabel":"$39 / mo"}}'
 
 # Create KV namespace with: npx wrangler kv namespace create BILLING_KV
