@@ -13,7 +13,10 @@
       --field: #f5f6f7;
       --card: #f8f9fa;
       --accent: #0066CC;
+      --btn-primary: #0066CC;
       --accent-fg: #ffffff;
+      --pro-bg: #dbeafe;
+      --pro-fg: #004c99;
       --danger: #b42318;
       --warn-bg: #fef3c7;
       --warn-fg: #92400e;
@@ -28,12 +31,16 @@
         --field: #26292c;
         --card: #222528;
         --accent: #0A84FF;
+        --btn-primary: #0066CC;
+        --pro-bg: #1e3a5f;
+        --pro-fg: #93c5fd;
         --danger: #f97066;
         --warn-bg: #3b2f13;
         --warn-fg: #fde68a;
       }
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0 auto;
       width: 396px;
@@ -62,6 +69,7 @@
     canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; display: block; background: #2b3036; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .caption { color: var(--muted); font-size: 11.5px; margin-top: 6px; line-height: 1.4; }
+    .sticky-feedback { position: sticky; top: 0; z-index: 20; background: var(--bg); padding-top: 4px; }
     .status-bar {
       margin: 0 14px 8px;
       padding: 6px 10px;
@@ -76,8 +84,8 @@
       margin: 0 14px 8px;
       padding: 8px 10px;
       border-radius: 8px;
-      background: rgba(0, 102, 204, 0.1);
-      border: 1px solid rgba(0, 102, 204, 0.35);
+      background: rgba(0, 102, 204, 0.12);
+      border: 1px solid rgba(0, 102, 204, 0.45);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -148,7 +156,7 @@
       text-decoration: none;
     }
     .btn:hover { border-color: var(--muted); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+    .btn.primary { background: var(--btn-primary); border-color: var(--btn-primary); color: var(--accent-fg); font-weight: 600; }
     .btn.sm { padding: 5px 8px; font-size: 12px; white-space: nowrap; }
     .logo-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .thumb { height: 26px; max-width: 90px; object-fit: contain; border-radius: 4px; background: var(--field); display: none; }
@@ -160,7 +168,7 @@
     .support-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; min-height: 20px; }
     .support { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
     .support:hover { text-decoration: underline; }
-    .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 6px; max-height: 210px; overflow-y: auto; padding-right: 2px; }
+    .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 6px; }
     .tpl-card {
       display: flex;
       align-items: center;
@@ -198,7 +206,7 @@
     details.license { margin-top: 4px; }
     details.license summary { cursor: pointer; color: var(--fg); font-weight: 600; }
     details.license .bar-actions { margin-top: 8px; }
-    .pro-tag { margin-left: auto; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: rgba(0, 102, 204, .16); color: var(--accent); flex: none; }
+    .pro-tag { margin-left: auto; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: var(--pro-bg); color: var(--pro-fg); flex: none; }
     .tpl-card.is-locked { opacity: .82; }
     .tier-note { margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
     .hint-warn { color: var(--warn-fg); background: var(--warn-bg); padding: 4px 7px; border-radius: 5px; margin-top: 4px; }
@@ -225,13 +233,15 @@
     </div>
   </div>
 
-  <div class="status-bar" id="cfgStatus" role="status" aria-live="polite" hidden></div>
-  <div class="upgrade-banner" id="upgradeBanner" hidden>
-    <span id="upgradeMsg">Pro feature</span>
-    <span class="upgrade-actions">
-      <button class="btn sm primary" id="upgradeKeyBtn" type="button">Enter key</button>
-      <a class="btn sm" id="upgradeBannerLink" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
-    </span>
+  <div class="sticky-feedback">
+    <div class="status-bar" id="cfgStatus" role="status" aria-live="polite" hidden></div>
+    <div class="upgrade-banner" id="upgradeBanner" hidden>
+      <span id="upgradeMsg">Pro feature</span>
+      <span class="upgrade-actions">
+        <button class="btn sm primary" id="upgradeKeyBtn" type="button">Enter key</button>
+        <a class="btn sm" id="upgradeBannerLink" target="_blank" rel="noopener noreferrer" hidden>Get Pro</a>
+      </span>
+    </div>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Tickerline settings">

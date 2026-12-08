@@ -547,10 +547,21 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
 
   it('cross-revokes linked ord:/sub: records, reads next_billing_date without double-email, blocks PII leak on GET /claim, and renders HTML 429', async () => {
     const emailCalls = [];
-    const fetchMock = async (url) => {
+    const fetchMock = async (url, init) => {
       if (url === 'https://api.resend.com/emails') {
-        emailCalls.push(url);
+        emailCalls.push({ url, body: JSON.parse(init.body) });
         return new Response('{}', { status: 200 });
+      }
+      if (url.endsWith('/subscriptions/sub_ooo_1')) {
+        return new Response(
+          JSON.stringify({
+            subscription_id: 'sub_ooo_1',
+            status: 'active',
+            customer: { email: 'ooo@acme.com' },
+            product_id: 'pdt_pro_yr',
+          }),
+          { status: 200 },
+        );
       }
       if (url.endsWith('/payments/pay_victim_ok')) {
         return new Response(
@@ -583,6 +594,18 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     });
     await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(s1, webhookSecret, 'fx2', nowSec), body: s1 }), env);
     expect(emailCalls).toHaveLength(1);
+    expect(emailCalls[0].body.text).toContain('Kit & License tab');
+
+    // Early subscription.cancelled before claim still falls back to Dodo API and preserves cancelAtPeriodEnd
+    const earlyCanc = JSON.stringify({ type: 'subscription.cancelled', data: { subscription_id: 'sub_ooo_1' } });
+    await handle(new Request('https://pay.test/webhooks/dodo', { method: 'POST', headers: makeSignedWebhookHeaders(earlyCanc, webhookSecret, 'fx_ooo', nowSec), body: earlyCanc }), env);
+    const oooClaim = await handle(
+      new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '8.8.8.9' }, body: JSON.stringify({ order_id: 'sub_ooo_1', email: 'ooo@acme.com' }) }),
+      env,
+    );
+    expect(oooClaim.status).toBe(200);
+    const oooStored = JSON.parse(await env.BILLING_KV.get('sub:sub_ooo_1'));
+    expect(oooStored.cancelAtPeriodEnd).toBe(true);
 
     const claimedExp = await (await handle(
       new Request('https://pay.test/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '8.8.8.1' }, body: JSON.stringify({ order_id: 'sub_x1', email: 'a@b.com' }) }),

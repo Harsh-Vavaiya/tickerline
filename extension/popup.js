@@ -123,10 +123,13 @@
       el.qrHint.textContent = `Long URL (${raw.length} chars) makes a dense QR — shorter links scan better on calls.`;
       el.qrHint.className = 'caption hint-warn';
     } else if (pos.endsWith('-text') && targetBar && targetBar.mode === 'scroll') {
-      el.qrHint.textContent = '"Beside text" docks to the strip edge while scrolling; switch Motion to Static/Rotate to place inline.';
+      el.qrHint.textContent = '"Beside text" docks to the strip edge while scrolling; switch Motion to Static/Rotate or pick Floating for 360p tiles.';
+      el.qrHint.className = 'caption';
+    } else if (!pos.startsWith('float-') && (!targetBar || Number(targetBar.heightPct || 11) < 14)) {
+      el.qrHint.textContent = 'Edge QR needs 720p+ video to scan cleanly; choose Floating for 360p or compact tiles.';
       el.qrHint.className = 'caption';
     } else {
-      el.qrHint.textContent = 'QR active — scannable on phone cameras even through Meet compression.';
+      el.qrHint.textContent = 'QR active. Scans cleanly even on compressed or self-view tiles.';
       el.qrHint.className = 'caption';
     }
   }
@@ -787,9 +790,10 @@
 
     const onChange = (e) => {
       const tgt = e && e.target;
-      if (tgt === el.qrUrl && tgt.value.trim() && !hasPro('qr')) {
-        tgt.value = state.qrUrl || '';
-        promptUpgrade('QR badge');
+      if ((tgt === el.qrUrl && tgt.value.trim() || tgt === el.qrPos) && !hasPro('qr')) {
+        if (tgt === el.qrUrl) tgt.value = state.qrUrl || '';
+        if (tgt === el.qrPos) tgt.value = state.qrPos || 'bottom-right';
+        promptUpgrade(tgt === el.qrPos ? 'QR position' : 'QR badge');
         return;
       }
       if ((tgt === el.top.fill || tgt === el.bottom.fill) && tgt.value === 'liquid' && !hasPro('liquid_fill')) {

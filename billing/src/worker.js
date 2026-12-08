@@ -210,7 +210,7 @@ async function sendLicenseEmail(env, fetchImpl, toEmail, token, planLabel) {
         subject: `Your Tickerline ${planLabel} License Key`,
         text:
           `Thanks for upgrading to Tickerline ${planLabel}!\n\n` +
-          `Paste this offline license key into the Tickerline Chrome extension popup -> License key -> Activate:\n\n` +
+          `Paste this offline license key into the Tickerline Chrome extension popup -> Kit & License tab -> paste your key & click Activate:\n\n` +
           `${token}\n\n` +
           `Your extension verifies this key locally with zero network requests.\n`,
       }),
@@ -299,7 +299,7 @@ function layoutHtml(title, bodyHtml, supportEmail = 'harshvavaiya+tickerline@gma
     .btn-sec{background:#1d2230;border:1px solid #384154;color:#eef1f6}
     .btn-sec:hover{background:#262d3f}
     .nav{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 6px;font-size:13.5px}
-    .nav a{display:inline-flex;align-items:center;min-height:44px}
+    .nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 6px}
     .saved-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
     .clear-btn{margin:0;min-height:36px;padding:6px 12px;font-size:12px;background:#262b38;flex:none}
     .token-box{background:#090a0d;border:1px solid #355087;border-radius:10px;padding:14px;margin-top:14px;word-break:break-all;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -800,7 +800,7 @@ export function createHandler(deps = {}) {
       const kvPrefix = orderId.startsWith('sub_') ? 'sub:' : 'ord:';
       let record = await kvGetJson(env.BILLING_KV, `${kvPrefix}${orderId}`);
 
-      if (record) {
+      if (record && (record.revoked || record.token)) {
         let linkedOrd = kvPrefix === 'ord:' ? record : null;
         let linkedSub = kvPrefix === 'sub:' ? record : null;
         if (kvPrefix === 'ord:' && record.subscriptionId) {
@@ -861,6 +861,7 @@ export function createHandler(deps = {}) {
         );
         const paymentIds = remotePayId ? [remotePayId] : [];
         record = {
+          ...(record || {}),
           revoked: false,
           email: remoteEmail,
           productId: plan.productId,
