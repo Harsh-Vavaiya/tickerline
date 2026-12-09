@@ -48,74 +48,71 @@ reads worse than an English one).
 ## Detailed description
 
 ```
-Your name, your role, your number — on your camera, where people actually look.
+Your name, your role, your booking link — on your Google Meet camera, where people actually look.
 
-Tickerline draws a broadcast-style strip over your own video in Google Meet. A
-title bar for your company or logo, and a ticker underneath for whatever you
-want people to remember: your name and role, a phone number, a website.
+Tickerline draws a crisp broadcast lower-third and ticker strip over your own camera tile in Google Meet. Add your company or logo in the top bar, and your name, role, phone number, website, or scannable QR code underneath.
 
-No one has to squint at a tiny participant label or ask you to drop your details
-in the chat again.
+No one has to squint at a tiny participant label or ask you to paste your calendar link in the chat again.
 
 
-WHY IT LOOKS RIGHT WHEN OTHER OVERLAYS DO NOT
+WHY IT STAYS SHARP WHEN OTHER OVERLAYS SMEAR
 
-Meet runs your camera through its own background blur before sending it. Anything
-drawn before that gets blurred along with the background, which is why overlays
-usually come out smeared.
+Google Meet runs your camera through its own background blur before sending video. Anything drawn earlier onto getUserMedia gets blurred along with your room, which is why most overlays smear.
 
-Tickerline draws after Meet's effects, onto the frames actually being sent. Your
-text stays crisp over a blurred background. There is no AI model involved and no
-extra load worth measuring: under a millisecond per frame.
+Tickerline draws after Meet's effects, directly onto outgoing WebRTC camera frames. Your name, logo, and QR code stay razor-sharp over background blur or virtual backgrounds—with no AI model and under 1 ms per frame.
+
+
+QUICK START (30 SECONDS)
+
+1. Join any Google Meet call in Chrome or Microsoft Edge.
+2. Click the Tickerline toolbar icon to pick a look, type your details, or add a logo/QR link (preview updates live).
+3. Press Alt+Shift+S anytime to toggle your strip mid-call without restarting your camera.
 
 
 WHAT YOU GET
 
-• A scrolling ticker, or static text, or text that rotates between lines
-• Two independent bars, each one movable and resizable
+• Scrolling ticker, static lower-third, or rotating multi-line bar
+• Two independent bars, each movable and resizable
 • Liquid Glass optical surface + 15 studio & global looks: Liquid Glass, Liquid Frost, Keynote, Studio, Minimal, Editorial, Terminal, Broadcast, Newsdesk · London, Swiss Grid · Zurich, Market Wire · NYC, Tokyo · Shibuya, Left Bank · Paris, Nordic · Stockholm, Matchday · Global
-• Your logo, on its own or beside your text
-• Scannable QR code badge with 10 placements (inside either bar, beside text, or as a larger floating card)
-• Saved profiles & 1-click Brand Kit export/import for teams
-• Alt+Shift+S to toggle the strip mid-call
+• Your logo, solo or beside your text
+• Scannable QR code badge (10 placements: inside either bar, beside text, or as a floating card)
+• Saved profiles & 1-click Brand Kit JSON export/import for teams
+• Live preview with optional grid-crop safe-zone guides
+
+
+BUILT FOR
+
+• Sales reps, founders & consultants — keep your booking QR code and title visible on every discovery call
+• Recruiters & coaches — share role details, contact handles, or portfolio links effortlessly
+• Agency & customer-success teams — share a 1-click Brand Kit JSON preset across all reps
+• Webinar, workshop & podcast guests — get broadcast-grade lower-thirds in Chrome with no OBS setup
 
 
 YOUR OWN VIEW MATCHES THE CALL
 
-Meet mirrors your self view, which makes any text in it read backwards to you.
-Tickerline paints your own tile separately and un-mirrored, so what you see is
-what everyone else is getting — not a mirrored, blurred approximation of it.
+Meet mirrors your self-view, which makes text overlays look backwards to you. Tickerline paints your own tile separately and un-mirrored, so what you see is what callers receive—not a mirrored, blurred approximation.
 
 
 PRIVACY
 
-Tickerline runs only on meet.google.com. Your settings, logos, and camera
-frames stay on your own computer. Free usage makes no network requests at all.
-If you activate a Pro or Team key, the extension periodically verifies only
-your license key and an anonymous install ID to enforce seat limits and refunds.
+Tickerline runs only on meet.google.com. Your settings, logos, QR URLs, and camera frames stay on your own computer. Free usage makes no network requests at all. If you activate a Pro or Team license key, the extension checks only your key and an anonymous install ID to enforce seat limits and refunds (with a 7-day offline device lease).
 
-There is no account to create and nothing to sign into. Your settings live on
-the computer you set them up on.
+No account to create and nothing to sign into.
 
 
 KNOWN LIMITS, UP FRONT
 
-• Chrome and Edge only. It relies on insertable streams, which other browsers
-  do not support yet.
+• Chrome and Microsoft Edge only (relies on Insertable Streams).
 • Google Meet only for now.
-• The "glass" and "liquid glass" surfaces use optical highlights and translucency
-  rather than sampling live background pixels behind the bar.
+• The "glass" and "liquid glass" surfaces use optical highlights and translucency rather than sampling live background pixels behind the bar.
 
-Tickerline is not affiliated with or endorsed by Google. Google Meet is a
-trademark of Google LLC.
+Tickerline is not affiliated with or endorsed by Google. Google Meet is a trademark of Google LLC.
 
-The core strip and 4 classic looks are free with no account required. Optional
-Pro and Team licenses unlock Liquid Glass, all 15 looks, custom logos, QR
-badges, saved profiles, and Brand Kits (verified locally with a 7-day device
-lease). Support the project: https://buymeacoffee.com/hrpatelishd
-
+Free tier includes the blur-proof strip and 4 classic looks forever. Optional Pro and Team plans (unlocked free to try during Early Access) add Liquid Glass, all 15 looks, custom logos, QR badges, saved profiles, and Brand Kits.
+Waitlist & pricing: https://harsh-vavaiya.github.io/tickerline/
+Support the project: https://buymeacoffee.com/hrpatelishd
 Questions or problems: harshvavaiya+tickerline@gmail.com
-Source and issue tracker: https://github.com/Harsh-Vavaiya/tickerline
+Source & issue tracker: https://github.com/Harsh-Vavaiya/tickerline
 ```
 
 ### Contact fields in the dashboard

@@ -3,8 +3,97 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Tickerline — name and contact overlay for Google Meet</title>
-<meta name="description" content="Put your name, role and contact details on your camera in Google Meet. A clean broadcast strip that survives background blur." />
+<title>Tickerline — Blur-proof name, role &amp; QR overlay for Google Meet</title>
+<meta name="description" content="Put your name, role, phone, and scannable QR card on your Google Meet camera. Draws after background blur under 1 ms per frame with un-mirrored self-view." />
+<meta name="robots" content="index, follow" />
+<meta name="theme-color" content="#0B0B0D" />
+<link rel="canonical" href="https://harsh-vavaiya.github.io/tickerline/" />
+<link rel="icon" type="image/png" href="icon-128.png" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Tickerline" />
+<meta property="og:title" content="Tickerline — Blur-proof name, role &amp; QR overlay for Google Meet" />
+<meta property="og:description" content="Draw a crisp broadcast strip with your name, role, logo, and scannable booking QR code over your Google Meet camera—even with background blur enabled." />
+<meta property="og:url" content="https://harsh-vavaiya.github.io/tickerline/" />
+<meta property="og:image" content="https://harsh-vavaiya.github.io/tickerline/og-preview.png" />
+<meta property="og:image:width" content="1280" />
+<meta property="og:image:height" content="720" />
+<meta property="og:image:alt" content="Split comparison showing smeared Google Meet camera overlay on the left versus sharp Liquid Glass Tickerline strip and QR badge on the right" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Tickerline — Blur-proof name, role &amp; QR overlay for Google Meet" />
+<meta name="twitter:description" content="Put your name, role, booking link, and QR code right on your Google Meet video tile. Crisp over blur, un-mirrored self-view, under 1 ms/frame." />
+<meta name="twitter:image" content="https://harsh-vavaiya.github.io/tickerline/og-preview.png" />
+<meta name="twitter:image:alt" content="Split comparison showing smeared Google Meet overlay versus sharp Liquid Glass Tickerline strip and QR badge" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Tickerline",
+      "applicationCategory": "CommunicationApplication",
+      "operatingSystem": "Google Chrome, Microsoft Edge",
+      "url": "https://harsh-vavaiya.github.io/tickerline/",
+      "image": "https://harsh-vavaiya.github.io/tickerline/og-preview.png",
+      "description": "Chrome and Edge extension that draws a broadcast-style name, role, logo, and scannable QR strip onto Google Meet camera frames after background blur.",
+      "author": {
+        "@type": "Person",
+        "name": "Harsh Vavaiya"
+      },
+      "offers": [
+        { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD" },
+        { "@type": "Offer", "name": "Pro Monthly", "price": "6", "priceCurrency": "USD" },
+        { "@type": "Offer", "name": "Pro Annual", "price": "39", "priceCurrency": "USD" },
+        { "@type": "Offer", "name": "Pro Lifetime", "price": "49", "priceCurrency": "USD" }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does Tickerline work with Google Meet background blur or virtual backgrounds?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Tickerline injects the strip after Google Meet applies its blur or background effects directly onto outgoing WebRTC camera frames, keeping text, logos, and QR codes crisp under 1 ms per frame."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why do other camera overlays look backwards in my self-view?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Google Meet mirrors your local preview tile by default. Tickerline paints an un-mirrored overlay separately over your own tile so what you see matches what everyone else in the call receives."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Tickerline record or upload my camera video?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Video frames, strip settings, logos, and QR URLs stay inside Chrome on your machine. Free mode makes zero network requests; paid Pro or Team keys only contact billing once on activation and during weekly offline lease refresh."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is unlocked during Early Access Beta?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "All 15 looks including Liquid Glass, custom logos, QR badges, saved profiles, and Brand Kits are unlocked free while live card checkout completes verification."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Tickerline work in Zoom, Teams, Safari, or Firefox?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Currently Tickerline supports Google Meet on Chromium browsers (Google Chrome and Microsoft Edge) that expose Insertable Streams."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <style>
   :root {
     --ink: #0B0B0D; --ink-2: #15171B; --line: #24272C;
@@ -18,27 +107,27 @@
     -webkit-font-smoothing: antialiased;
   }
   .wrap { max-width: 760px; margin: 0 auto; padding: 0 22px; }
-  header { padding: 56px 0 10px; }
+  header { padding: 52px 0 10px; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .mark { width: 40px; height: 40px; border-radius: 9px; flex: none; }
-  h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
-  h2 { font-size: clamp(30px, 6vw, 42px); line-height: 1.12; letter-spacing: -0.025em; margin: 34px 0 14px; font-weight: 650; }
-  h3 { font-size: 17px; margin: 40px 0 8px; letter-spacing: -0.01em; }
+  .brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--fg); }
+  h1 { font-size: clamp(30px, 5.8vw, 42px); line-height: 1.12; letter-spacing: -0.025em; margin: 30px 0 14px; font-weight: 650; }
+  h2 { font-size: 20px; margin: 44px 0 10px; letter-spacing: -0.015em; font-weight: 650; }
   p { margin: 0 0 14px; }
   p.lede { font-size: 18.5px; color: #C9CDD2; }
   .muted { color: var(--muted); }
   a { color: var(--accent); }
-  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 8px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 10px; }
   .btn {
-    display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 9px; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px; border-radius: 9px; text-decoration: none;
     font-weight: 600; font-size: 15px; border: 1px solid var(--line); color: var(--fg); background: var(--ink-2);
   }
   .btn.primary { background: #0066CC; border-color: #0066CC; color: #fff; }
   .btn:hover { border-color: var(--muted); }
-  .shot { margin: 30px 0 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0f1114; }
+  .shot { margin: 28px 0 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0f1114; }
   .shot svg { display: block; width: 100%; height: auto; }
-  ul { padding-left: 18px; margin: 0 0 14px; }
-  li { margin-bottom: 7px; }
+  ul, ol { padding-left: 20px; margin: 0 0 14px; }
+  li { margin-bottom: 8px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 18px 0 8px; }
   .card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; padding: 15px 16px; background: var(--ink-2); }
   .card b { display: block; margin-bottom: 4px; font-size: 14.5px; }
@@ -50,6 +139,12 @@
   .waitlist-row input, .waitlist-row select { flex: 1 1 180px; min-height: 44px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--ink); color: var(--fg); font: inherit; font-size: 14.5px; }
   .waitlist-row button { cursor: pointer; font-family: inherit; }
   .wl-status { margin-top: 10px; font-size: 14px; min-height: 20px; }
+  details { border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); margin-bottom: 10px; }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 10px 15px; cursor: pointer; font-weight: 600; font-size: 15px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '+'; color: var(--muted); font-size: 18px; line-height: 1; flex: none; }
+  details[open] summary::after { content: '−'; }
+  details p { margin: 0; padding: 0 15px 14px; color: #C9CDD2; font-size: 14.5px; }
   footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 0 60px; color: var(--muted); font-size: 14px; }
   footer .links { display: flex; flex-wrap: wrap; gap: 2px 18px; }
   footer a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 4px; white-space: nowrap; }
@@ -71,24 +166,20 @@
       <rect x="66" y="86" width="26" height="7" fill="#fff"/>
       <rect width="128" height="128" rx="28" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="3"/>
     </svg>
-    <h1>Tickerline</h1>
+    <span class="brand-name">Tickerline</span>
   </div>
 
-  <h2>Your name on your camera,<br />where people actually look.</h2>
+  <h1>Your name on your Google Meet camera, crisp over blur.</h1>
   <p class="lede">
-    Tickerline draws a broadcast strip over your video in Google Meet. Show your name, role,
-    phone, and booking link right on your tile.
+    Put your name, role, phone, and scannable booking QR code right on your camera tile. Callers see who you are without asking in chat.
   </p>
 
   <div class="cta">
-    <a class="btn primary" href="#install">Install</a>
-    <a class="btn" href="#waitlist">Join Waitlist</a>
-    <a class="btn" href="#pricing">Pricing</a>
-    <a class="btn" href="https://tickerline-billing.tickerline.workers.dev/claim">Claim Key</a>
-    <a class="btn" href="terms.html">Terms</a>
-    <a class="btn" href="privacy.html">Privacy</a>
+    <a class="btn primary" href="#install">Install Free (Beta)</a>
+    <a class="btn" href="#waitlist">Join Pro Waitlist</a>
+    <a class="btn" href="#pricing">See Pricing</a>
   </div>
-  <p class="muted" style="font-size:14.5px">All 15 looks, Liquid Glass &amp; QR badges are free during early access while live card billing completes review.</p>
+  <p class="muted" style="font-size:14px">Runs locally in Chrome &amp; Edge (&lt; 1 ms/frame). All 15 looks &amp; QR badges free during Early Access.</p>
 </header>
 
 <div class="shot">
@@ -146,35 +237,35 @@
 </div>
 <p class="muted" style="font-size:13.5px">Blurred background, crisp Liquid Glass strip, company logo, and crop-safe QR badge.</p>
 
-<h3>Why it stays readable when other overlays smear</h3>
+<h2>Why it stays readable when other overlays smear</h2>
 <p>
-  Google Meet blurs your background before sending video. Overlays drawn earlier get blurred with your room.
+  Google Meet blurs your background before sending video. Overlays drawn earlier onto <code>getUserMedia</code> get blurred with your room and mirrored in your preview.
 </p>
 <p>
-  Tickerline draws <em>after</em> Meet applies effects, directly onto outgoing frames. Text stays sharp over any blur under 1 ms per frame.
+  Tickerline draws <em>after</em> Meet applies effects, directly onto outgoing frames under 1 ms per frame. Your name and QR card stay sharp for callers and un-mirrored on your own tile.
 </p>
 
 <div class="grid">
-  <div class="card"><b>A real ticker</b><span>Scrolling, static, or rotating between lines.</span></div>
+  <div class="card"><b>A real ticker</b><span>Scrolling, static, or rotating between lines. Press Alt+Shift+S to toggle mid-call.</span></div>
   <div class="card"><b>Liquid Glass + 15 looks</b><span>Optical glass, Keynote, Newsdesk London, Swiss Grid, Tokyo, Paris, Nordic, and more.</span></div>
-  <div class="card"><b>Logo &amp; QR link</b><span>Your logo and a scannable booking or website QR code right in the bar.</span></div>
-  <div class="card"><b>Profiles &amp; Brand Kits</b><span>Switch setups in one click, or export a team preset.</span></div>
-  <div class="card"><b>Your own view matches</b><span>Un-mirrored, so you see what the call sees.</span></div>
-  <div class="card"><b>Nothing leaves your camera</b><span>Video and settings stay in Chrome. Paid keys check seats weekly.</span></div>
+  <div class="card"><b>Logo &amp; QR badge</b><span>Your company mark plus a scannable booking or website QR code (10 placements).</span></div>
+  <div class="card"><b>Profiles &amp; Brand Kits</b><span>Switch client setups in one click, or export a team preset JSON file.</span></div>
+  <div class="card"><b>Un-mirrored self-view</b><span>Your own Meet tile is painted separately, so you see what callers actually receive.</span></div>
+  <div class="card"><b>Privacy built in</b><span>Runs strictly on meet.google.com. Video frames and strip settings never leave Chrome.</span></div>
 </div>
 
-<h3 id="pricing">Pricing &amp; Pro Waitlist</h3>
-<div class="notice"><strong>Early Access Beta:</strong> Pro looks, logos, and QR badges are unlocked free today while Dodo Payments finishes live merchant approval. Join the waitlist below for launch-day Pro &amp; Founding Lifetime access.</div>
+<h2 id="pricing">Pricing &amp; Founding Pro Waitlist</h2>
+<div class="notice"><strong>Early Access Beta:</strong> Pro looks, custom logos, and QR badges are unlocked free today while Dodo Payments finishes live merchant approval. Join the waitlist below for launch-day Pro &amp; Founding Lifetime ($49) access.</div>
 <div class="grid">
-  <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, text bars, and 4 classic looks.</span><a class="btn" href="#install">Install Free</a></div>
+  <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, two text bars, and 4 classic looks forever.</span><a class="btn" href="#install">Install Free</a></div>
   <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_annual">Reserve Pro Annual ($39/yr)</a><a class="btn" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_monthly" style="margin-top:8px">Pro Monthly ($6/mo)</a></div>
   <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_lifetime">Reserve Lifetime ($49 once)</a></div>
-  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Reserve Team ($39/mo)</a></div>
+  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import for agencies and sales teams.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Reserve Team ($39/mo)</a></div>
 </div>
 
 <div class="waitlist-box" id="waitlist">
   <b>Join the Founding Pro Waitlist</b>
-  <span class="muted" style="display:block;font-size:14px;margin-top:4px">Get emailed first when live checkout opens (plus priority Lifetime pricing).</span>
+  <span class="muted" style="display:block;font-size:14px;margin-top:4px">Get emailed first when live checkout opens (plus priority Pro Lifetime $49 availability).</span>
   <form id="wlForm" method="post" action="https://tickerline-billing.tickerline.workers.dev/waitlist">
     <div class="waitlist-row">
       <input type="email" id="wlEmail" name="email" placeholder="you@company.com" aria-label="Email address for Pro waitlist" required />
@@ -184,9 +275,9 @@
         <option value="pro_lifetime">Pro Lifetime ($49 once)</option>
         <option value="team">Team · 10 seats ($39/mo)</option>
       </select>
-      <button type="submit" id="wlBtn" class="btn primary">Join Waitlist</button>
+      <button type="submit" id="wlBtn" class="btn primary">Reserve Waitlist Spot</button>
     </div>
-    <div id="wlStatus" class="wl-status muted" role="status" aria-live="polite"></div>
+    <div id="wlStatus" class="wl-status muted" role="status" aria-live="polite">No spam: one launch email when live checkout opens.</div>
   </form>
 </div>
 <script>
@@ -215,22 +306,47 @@
       s.style.color='#fca5a5';
       s.textContent='Network error. Use the direct Reserve buttons above.';
     }finally{
-      b.disabled=false; b.textContent='Join Waitlist';
+      b.disabled=false; b.textContent='Reserve Waitlist Spot';
     }
   });
 })();
 </script>
 <p class="muted" style="font-size:14px;margin-top:12px">Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy. <a href="https://tickerline-billing.tickerline.workers.dev/claim">Retrieve License Key</a> · <a href="terms.html">Terms &amp; Pricing</a>.</p>
 
-<h3 id="install">Install</h3>
+<h2 id="install">Install in 60 seconds</h2>
 <p>
   <!-- Replace with the Chrome Web Store link once the listing is live. -->
-  Chrome Web Store launch is coming December 2026. To install now, download the latest
-  <a href="https://github.com/Harsh-Vavaiya/tickerline/releases">release</a> and unzip it. Then open <code>chrome://extensions</code>, enable
-  Developer mode, and click <em>Load unpacked</em>.
+  While Chrome Web Store review is being finalized (December 2026), install directly in Chrome or Microsoft Edge:
 </p>
+<ol>
+  <li>Download and unzip the <a href="https://github.com/Harsh-Vavaiya/tickerline/releases/latest">latest Tickerline release</a>.</li>
+  <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on <strong>Developer mode</strong>.</li>
+  <li>Click <strong>Load unpacked</strong>, pick the unzipped <code>extension</code> folder, then open Google Meet.</li>
+</ol>
 
-<h3>Known limits, up front</h3>
+<h2 id="faq">Frequently asked questions</h2>
+<details>
+  <summary>Does Tickerline work with Google Meet background blur or virtual backgrounds?</summary>
+  <p>Yes. Tickerline injects the strip after Google Meet applies its blur or background effects directly onto outgoing WebRTC camera frames, keeping text, logos, and QR codes crisp under 1 ms per frame.</p>
+</details>
+<details>
+  <summary>Why do other camera overlays look backwards in my self-view?</summary>
+  <p>Google Meet mirrors your local preview tile by default. Tickerline paints an un-mirrored overlay separately over your own tile so what you see matches what everyone else in the call receives.</p>
+</details>
+<details>
+  <summary>Does Tickerline record or upload my camera video?</summary>
+  <p>No. Video frames, strip settings, logos, and QR URLs stay inside Chrome on your machine. Free mode makes zero network requests; paid Pro or Team keys only contact billing once on activation and during weekly offline lease refresh.</p>
+</details>
+<details>
+  <summary>What is unlocked during Early Access Beta?</summary>
+  <p>All 15 looks including Liquid Glass, custom logos, QR badges, saved profiles, and Brand Kits are unlocked free while live card checkout completes verification.</p>
+</details>
+<details>
+  <summary>Does Tickerline work in Zoom, Teams, Safari, or Firefox?</summary>
+  <p>Currently Tickerline supports Google Meet on Chromium browsers (Google Chrome and Microsoft Edge) that expose Insertable Streams.</p>
+</details>
+
+<h2>Known limits, up front</h2>
 <ul>
   <li>Chrome and Edge only (requires Insertable Streams).</li>
   <li>Google Meet only for now.</li>
@@ -240,6 +356,7 @@
 
 <footer>
   <div class="links">
+    <a href="https://tickerline-billing.tickerline.workers.dev/claim">Claim License Key</a>
     <a href="terms.html">Terms &amp; Pricing</a>
     <a href="privacy.html">Privacy</a>
     <a href="mailto:harshvavaiya+tickerline@gmail.com">Email</a>
