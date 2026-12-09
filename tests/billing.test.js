@@ -14,6 +14,13 @@ function makeKvMock() {
     async put(key, val) {
       store.set(key, val);
     },
+    async list({ prefix = '' } = {}) {
+      const keys = [];
+      for (const k of store.keys()) {
+        if (k.startsWith(prefix)) keys.push({ name: k });
+      }
+      return { keys, list_complete: true };
+    },
   };
 }
 
@@ -764,5 +771,89 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     expect(vrRen.status).toBe(200);
     expect(renJson.refreshedToken).toBeTruthy();
     expect(renJson.refreshedToken).not.toBe(teamTok1);
+  });
+
+  it('serves waitlist page when WAITLIST_MODE=true, validates & rate-limits /waitlist, and protects /waitlist/export', async () => {
+    const handle = createHandler({ nowMs: () => nowMs });
+    const env = { ...makeEnv(), WAITLIST_MODE: 'true' };
+
+    const home = await handle(new Request('https://pay.test/?plan=pro_lifetime', { method: 'GET' }), env);
+    expect(home.status).toBe(200);
+    const homeBody = await home.text();
+    expect(homeBody).toContain('Join Tickerline Pro Waitlist');
+
+    const buyRedirect = await handle(new Request('https://pay.test/buy?plan=team', { method: 'GET' }), env);
+    expect(buyRedirect.status).toBe(303);
+    expect(buyRedirect.headers.get('location')).toBe('https://pay.test/?plan=team#waitlist');
+
+    const badEmail = await handle(
+      new Request('https://pay.test/waitlist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.1' },
+        body: JSON.stringify({ email: 'not-an-email', plan: 'pro_annual' }),
+      }),
+      env,
+    );
+    expect(badEmail.status).toBe(400);
+
+    const join1 = await handle(
+      new Request('https://pay.test/waitlist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.1' },
+        body: JSON.stringify({ email: 'Founder@Acme.io', plan: 'pro_lifetime', source: 'website' }),
+      }),
+      env,
+    );
+    expect(join1.status).toBe(200);
+    expect(await join1.json()).toEqual({ ok: true, email: 'founder@acme.io', plan: 'pro_lifetime', alreadyJoined: false });
+
+    const joinDup = await handle(
+      new Request('https://pay.test/waitlist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.1' },
+        body: JSON.stringify({ email: 'founder@acme.io', plan: 'pro_annual' }),
+      }),
+      env,
+    );
+    expect(joinDup.status).toBe(200);
+    expect((await joinDup.json()).alreadyJoined).toBe(true);
+
+    // Rate limit waitlist submissions after 10 requests
+    for (let i = 0; i < 8; i++) {
+      await handle(
+        new Request('https://pay.test/waitlist', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.1' },
+          body: JSON.stringify({ email: `u${i}@acme.io`, plan: 'pro_annual' }),
+        }),
+        env,
+      );
+    }
+    const rlBlocked = await handle(
+      new Request('https://pay.test/waitlist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.1' },
+        body: JSON.stringify({ email: 'u99@acme.io', plan: 'pro_annual' }),
+      }),
+      env,
+    );
+    expect(rlBlocked.status).toBe(429);
+
+    // Admin export requires matching secret
+    const unauth = await handle(new Request('https://pay.test/waitlist/export', { method: 'GET' }), env);
+    expect(unauth.status).toBe(401);
+
+    const authEnv = { ...env, ADMIN_KEY: 'super_secret_admin_token_12345' };
+    const exported = await handle(
+      new Request('https://pay.test/waitlist/export', {
+        method: 'GET',
+        headers: { authorization: 'Bearer super_secret_admin_token_12345' },
+      }),
+      authEnv,
+    );
+    expect(exported.status).toBe(200);
+    const expJson = await exported.json();
+    expect(expJson.count).toBeGreaterThanOrEqual(1);
+    expect(expJson.entries.some((r) => r.email === 'founder@acme.io')).toBe(true);
   });
 });

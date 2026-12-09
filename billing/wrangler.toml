@@ -4,6 +4,7 @@ compatibility_date = "2024-09-23"
 
 [vars]
 DODO_ENV = "test"
+WAITLIST_MODE = "true"
 APP_NAME = "Tickerline"
 SUPPORT_EMAIL = "harshvavaiya+tickerline@gmail.com"
 TL_PUB_KEY = "MCowBQYDK2VwAyEAP2e7B5meeBs9afg2gdzVCZ2mOccBf3AnJdnH6Xbj2y0="

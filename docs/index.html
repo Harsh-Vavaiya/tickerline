@@ -44,6 +44,12 @@
   .card b { display: block; margin-bottom: 4px; font-size: 14.5px; }
   .card span { color: var(--muted); font-size: 14px; flex: 1; }
   .card .btn { margin-top: 12px; width: 100%; }
+  .notice { margin: 14px 0 6px; padding: 12px 15px; border-radius: 10px; background: rgba(10, 132, 255, 0.12); border: 1px solid rgba(10, 132, 255, 0.35); color: #dce9fb; font-size: 14px; }
+  .waitlist-box { margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--ink-2); }
+  .waitlist-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .waitlist-row input, .waitlist-row select { flex: 1 1 180px; min-height: 44px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--ink); color: var(--fg); font: inherit; font-size: 14.5px; }
+  .waitlist-row button { cursor: pointer; font-family: inherit; }
+  .wl-status { margin-top: 10px; font-size: 14px; min-height: 20px; }
   footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 0 60px; color: var(--muted); font-size: 14px; }
   footer .links { display: flex; flex-wrap: wrap; gap: 2px 18px; }
   footer a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 4px; white-space: nowrap; }
@@ -76,13 +82,13 @@
 
   <div class="cta">
     <a class="btn primary" href="#install">Install</a>
+    <a class="btn" href="#waitlist">Join Waitlist</a>
     <a class="btn" href="#pricing">Pricing</a>
-    <a class="btn" href="https://tickerline-billing.tickerline.workers.dev/">Upgrade</a>
     <a class="btn" href="https://tickerline-billing.tickerline.workers.dev/claim">Claim Key</a>
     <a class="btn" href="terms.html">Terms</a>
     <a class="btn" href="privacy.html">Privacy</a>
   </div>
-  <p class="muted" style="font-size:14.5px">Core strip is free. Pro &amp; Team plans add Liquid Glass, all 15 looks, logos, QR badges &amp; Brand Kits.</p>
+  <p class="muted" style="font-size:14.5px">All 15 looks, Liquid Glass &amp; QR badges are free during early access while live card billing completes review.</p>
 </header>
 
 <div class="shot">
@@ -157,14 +163,64 @@
   <div class="card"><b>Nothing leaves your camera</b><span>Video and settings stay in Chrome. Paid keys check seats weekly.</span></div>
 </div>
 
-<h3 id="pricing">Pricing</h3>
+<h3 id="pricing">Pricing &amp; Pro Waitlist</h3>
+<div class="notice"><strong>Early Access Beta:</strong> Pro looks, logos, and QR badges are unlocked free today while Dodo Payments finishes live merchant approval. Join the waitlist below for launch-day Pro &amp; Founding Lifetime access.</div>
 <div class="grid">
   <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, text bars, and 4 classic looks.</span><a class="btn" href="#install">Install Free</a></div>
-  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_annual">Get Pro Annual ($39/yr)</a><a class="btn" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_monthly" style="margin-top:8px">Pro Monthly ($6/mo)</a></div>
-  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_lifetime">Get Lifetime ($49 once)</a></div>
-  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Get Team ($39/mo)</a></div>
+  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_annual">Reserve Pro Annual ($39/yr)</a><a class="btn" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_monthly" style="margin-top:8px">Pro Monthly ($6/mo)</a></div>
+  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_lifetime">Reserve Lifetime ($49 once)</a></div>
+  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Reserve Team ($39/mo)</a></div>
 </div>
-<p class="muted" style="font-size:14px">Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy. <a href="https://tickerline-billing.tickerline.workers.dev/claim">Retrieve License Key</a> · <a href="terms.html">Terms &amp; Pricing</a>.</p>
+
+<div class="waitlist-box" id="waitlist">
+  <b>Join the Founding Pro Waitlist</b>
+  <span class="muted" style="display:block;font-size:14px;margin-top:4px">Get emailed first when live checkout opens (plus priority Lifetime pricing).</span>
+  <form id="wlForm" method="post" action="https://tickerline-billing.tickerline.workers.dev/waitlist">
+    <div class="waitlist-row">
+      <input type="email" id="wlEmail" name="email" placeholder="you@company.com" aria-label="Email address for Pro waitlist" required />
+      <select id="wlPlan" name="plan" aria-label="Preferred plan">
+        <option value="pro_annual">Pro Annual ($39/yr)</option>
+        <option value="pro_monthly">Pro Monthly ($6/mo)</option>
+        <option value="pro_lifetime">Pro Lifetime ($49 once)</option>
+        <option value="team">Team · 10 seats ($39/mo)</option>
+      </select>
+      <button type="submit" id="wlBtn" class="btn primary">Join Waitlist</button>
+    </div>
+    <div id="wlStatus" class="wl-status muted" role="status" aria-live="polite"></div>
+  </form>
+</div>
+<script>
+(function(){
+  var f=document.getElementById('wlForm'),e=document.getElementById('wlEmail'),p=document.getElementById('wlPlan'),b=document.getElementById('wlBtn'),s=document.getElementById('wlStatus');
+  if(!f)return;
+  f.addEventListener('submit',async function(ev){
+    ev.preventDefault();
+    b.disabled=true; b.textContent='Saving...'; s.textContent='';
+    try{
+      var r=await fetch('https://tickerline-billing.tickerline.workers.dev/waitlist',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body:JSON.stringify({email:e.value,plan:p.value,source:'website'})
+      });
+      var d=await r.json().catch(function(){return{};});
+      if(r.ok&&d.ok){
+        s.style.color='#86efac';
+        s.textContent=d.alreadyJoined?'You are already on the waitlist ('+d.email+').':'Added '+d.email+' to the Founders Waitlist!';
+        e.value='';
+      }else{
+        s.style.color='#fca5a5';
+        s.textContent=d.error||'Could not save right now. Try again.';
+      }
+    }catch(err){
+      s.style.color='#fca5a5';
+      s.textContent='Network error. Use the direct Reserve buttons above.';
+    }finally{
+      b.disabled=false; b.textContent='Join Waitlist';
+    }
+  });
+})();
+</script>
+<p class="muted" style="font-size:14px;margin-top:12px">Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy. <a href="https://tickerline-billing.tickerline.workers.dev/claim">Retrieve License Key</a> · <a href="terms.html">Terms &amp; Pricing</a>.</p>
 
 <h3 id="install">Install</h3>
 <p>

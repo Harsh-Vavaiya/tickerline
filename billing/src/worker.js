@@ -10,7 +10,7 @@
  * - Signs offline Ed25519 TL1.<payload>.<sig> tokens using secret TL_PRIV_KEY.
  */
 
-import { bytesToB64Url, emailsMatch, escHtml, normalizeEmail, signLeaseToken, signLicenseToken, verifySignedToken, verifyStandardWebhook } from './security.js';
+import { bytesToB64Url, constantTimeEqualBytes, emailsMatch, escHtml, normalizeEmail, signLeaseToken, signLicenseToken, verifySignedToken, verifyStandardWebhook } from './security.js';
 
 const DEFAULT_PUB_KEY_SPKI_B64 = 'MCowBQYDK2VwAyEAP2e7B5meeBs9afg2gdzVCZ2mOccBf3AnJdnH6Xbj2y0=';
 
@@ -48,6 +48,28 @@ function corsJson(data, status = 200) {
 }
 
 const PREFILL_COOKIE = 'tl_prefill';
+const WAITLIST_PLANS = new Set(['pro_monthly', 'pro_annual', 'pro_lifetime', 'team']);
+const WAITLIST_LABELS = {
+  pro_monthly: 'Pro Monthly ($6 / mo)',
+  pro_annual: 'Pro Annual ($39 / yr)',
+  pro_lifetime: 'Pro Lifetime ($49 once)',
+  team: 'Team · 10 seats ($39 / mo)',
+};
+
+function isValidEmail(email) {
+  return typeof email === 'string' && email.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+}
+
+function isWaitlistMode(env) {
+  return String((env && env.WAITLIST_MODE) || '').toLowerCase() === 'true';
+}
+
+function planToSlug(plan) {
+  if (!plan) return 'pro_annual';
+  if (plan.tier === 'team') return 'team';
+  if (plan.days == null) return 'pro_lifetime';
+  return plan.days <= 45 ? 'pro_monthly' : 'pro_annual';
+}
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -358,7 +380,7 @@ function layoutHtml(title, bodyHtml, supportEmail = 'harshvavaiya+tickerline@gma
     .card{background:#151821;border:1px solid #262b38;border-radius:12px;padding:18px}
     .price{font-size:24px;font-weight:700;margin:6px 0}
     label{display:block;font-size:13px;color:#b7c0cf;margin:12px 0 4px}
-    input{width:100%;min-height:44px;box-sizing:border-box;background:#0e1016;color:#fff;border:1px solid #2f3646;border-radius:8px;padding:10px 12px;font-size:14px}
+    input,select{width:100%;min-height:44px;box-sizing:border-box;background:#0e1016;color:#fff;border:1px solid #2f3646;border-radius:8px;padding:10px 12px;font-size:14px}
     button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box;margin-top:12px;background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}
     button:hover,.btn:hover{background:#255fd4}
     button:disabled{opacity:.65;cursor:wait}
@@ -387,7 +409,7 @@ document.addEventListener('submit',function(e){
   if(b){
     if(!b.dataset.origText)b.dataset.origText=b.textContent;
     b.disabled=true;
-    b.textContent=e.target.action.indexOf('/claim')!==-1?'Verifying...':'Connecting to Dodo...';
+    b.textContent=e.target.action.indexOf('/waitlist')!==-1?'Saving...':(e.target.action.indexOf('/claim')!==-1?'Verifying...':'Connecting to Dodo...');
   }
 });
 window.addEventListener('pageshow',function(){
@@ -411,8 +433,43 @@ export function createHandler(deps = {}) {
     const nowMs = nowMsFn();
     const nowSec = Math.floor(nowMs / 1000);
 
-    // 1. Storefront / upgrade page
+    // 1. Storefront / Waitlist page
     if (request.method === 'GET' && url.pathname === '/') {
+      if (isWaitlistMode(env)) {
+        const reqPlan = String(url.searchParams.get('plan') || '').trim().toLowerCase();
+        const selectedPlan = WAITLIST_PLANS.has(reqPlan) ? reqPlan : 'pro_annual';
+        const preEmail = normalizeEmail(url.searchParams.get('email') || '');
+        const options = Array.from(WAITLIST_PLANS)
+          .map((slug) => `<option value="${slug}"${slug === selectedPlan ? ' selected' : ''}>${escHtml(WAITLIST_LABELS[slug])}</option>`)
+          .join('');
+        return html(
+          layoutHtml(
+            'Join Tickerline Pro Waitlist',
+            `<h1>Tickerline Pro &amp; Team — Early Access</h1>
+             <div class="ok"><strong>Beta unlocked free today:</strong> Install the extension now to use all 15 looks, Liquid Glass, logos, and QR badges while card billing finishes Dodo merchant review.</div>
+             <p class="muted">Leave your email below and we will send your launch link (and founding Lifetime / Annual priority access) as soon as live checkout opens.</p>
+             <div class="card" id="waitlist">
+               <form method="post" action="/waitlist">
+                 <label for="wl_email">Email address</label>
+                 <input id="wl_email" type="email" name="email" value="${escHtml(preEmail)}" placeholder="you@company.com" required />
+                 <label for="wl_plan">Plan you want at launch</label>
+                 <select id="wl_plan" name="plan">${options}</select>
+                 <button type="submit">Join Pro Waitlist</button>
+               </form>
+             </div>
+             <div class="grid">
+               <div class="card"><div><strong>Pro Monthly / Annual</strong></div><div class="price">$6 / mo or $39 / yr</div><div class="muted">Liquid Glass, 15 Looks, Logos, QR Badges, Profiles &amp; Brand Kits (2 devices)</div></div>
+               <div class="card"><div><strong>Pro Lifetime</strong></div><div class="price">$49 once</div><div class="muted">Single payment, all Pro features for 2 personal devices</div></div>
+               <div class="card"><div><strong>Team (10 seats)</strong></div><div class="price">$39 / mo</div><div class="muted">All Pro features · Up to 10 devices · Shared Brand Kits</div></div>
+             </div>
+             <p class="muted" style="margin-top:22px">
+               <a class="btn btn-sec" href="https://harsh-vavaiya.github.io/tickerline/#install" style="margin-right:10px">Install Free Beta Extension</a>
+               <a class="btn btn-sec" href="/claim">Retrieve License Key</a>
+             </p>`,
+            env.SUPPORT_EMAIL,
+          ),
+        );
+      }
       const isHttps = url.protocol === 'https:';
       const paymentStatus = (url.searchParams.get('payment_status') || '').trim().toLowerCase();
       const retryPlan = getPlan(productMap, (url.searchParams.get('product_id') || '').trim());
@@ -541,6 +598,13 @@ export function createHandler(deps = {}) {
       }
       const plan = resolvePlanInput(productMap, productId, planSlug);
       if (!plan) return json({ error: 'Unknown product_id' }, 400);
+      if (isWaitlistMode(env) && !isJsonReq) {
+        const slug = WAITLIST_PLANS.has(String(planSlug).toLowerCase()) ? String(planSlug).toLowerCase() : planToSlug(plan);
+        return new Response(null, {
+          status: 303,
+          headers: { ...BASE_HEADERS, Location: `${url.origin}/?plan=${encodeURIComponent(slug)}#waitlist` },
+        });
+      }
       if (!env.DODO_API_KEY) return json({ error: 'DODO_API_KEY not configured' }, 503);
 
       const profile = sanitizeProfile(rawProfile) || decodeProfileCookie(readCookie(request.headers, PREFILL_COOKIE));
@@ -1132,6 +1196,113 @@ export function createHandler(deps = {}) {
         await kvPutJson(env.BILLING_KV, finalSeatKey, { devices: seatRes.devices, updatedAt: nowSec }, ORDER_TTL_SEC);
       }
       return corsJson({ deactivated: true, activeSeats: seatRes.activeSeats, seatLimit: seatRes.seatLimit });
+    }
+
+    if (url.pathname === '/waitlist' && request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...BASE_HEADERS,
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Accept',
+        },
+      });
+    }
+
+    if (url.pathname === '/waitlist' && request.method === 'POST') {
+      if (!env.BILLING_KV) return corsJson({ error: 'Server misconfigured' }, 500);
+      const ct = request.headers.get('content-type') || '';
+      const wantsJson = ct.includes('application/json') || (request.headers.get('accept') || '').includes('application/json');
+      const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+      const wlRlKey = `wl_rl:${ip}`;
+      const rl = (await kvGetJson(env.BILLING_KV, wlRlKey)) || { count: 0 };
+      if (rl.count >= MAX_CLAIM_FAILURES) {
+        const msg = 'Too many waitlist submissions. Please wait 10 minutes.';
+        if (wantsJson) return corsJson({ error: msg }, 429);
+        return html(
+          layoutHtml('Too Many Requests', `<h1>Too Many Submissions</h1><div class="err">${escHtml(msg)}</div><p><a class="btn" href="/">Back</a></p>`, env.SUPPORT_EMAIL),
+          429,
+        );
+      }
+
+      let email = '';
+      let plan = 'pro_annual';
+      let source = wantsJson ? 'website' : 'billing';
+      if (ct.includes('application/json')) {
+        const body = await request.json().catch(() => null);
+        email = normalizeEmail(body && body.email);
+        const rawPlan = String((body && body.plan) || '').trim().toLowerCase();
+        if (WAITLIST_PLANS.has(rawPlan)) plan = rawPlan;
+        if (body && typeof body.source === 'string' && body.source.trim()) source = cleanStr(body.source, 32);
+      } else {
+        const form = await request.formData().catch(() => null);
+        email = normalizeEmail(form && form.get('email'));
+        const rawPlan = String((form && form.get('plan')) || '').trim().toLowerCase();
+        if (WAITLIST_PLANS.has(rawPlan)) plan = rawPlan;
+      }
+
+      if (!isValidEmail(email)) {
+        const msg = 'Please enter a valid email address.';
+        if (wantsJson) return corsJson({ error: msg }, 400);
+        return html(
+          layoutHtml('Invalid Email', `<h1>Invalid Email</h1><div class="err">${escHtml(msg)}</div><p><a class="btn" href="/">Try Again</a></p>`, env.SUPPORT_EMAIL),
+          400,
+        );
+      }
+
+      await kvPutJson(env.BILLING_KV, wlRlKey, { count: rl.count + 1 }, RATE_WINDOW_SEC);
+      const kvKey = `waitlist:${email}`;
+      const existing = await kvGetJson(env.BILLING_KV, kvKey);
+      const entry = {
+        email,
+        plan,
+        source,
+        createdAt: existing && existing.createdAt ? existing.createdAt : nowSec,
+        updatedAt: nowSec,
+      };
+      await kvPutJson(env.BILLING_KV, kvKey, entry, ORDER_TTL_SEC);
+
+      if (wantsJson) {
+        return corsJson({ ok: true, email, plan, alreadyJoined: Boolean(existing) });
+      }
+      return html(
+        layoutHtml(
+          "You're on the Waitlist",
+          `<h1>You're on the Founders Waitlist</h1>
+           <div class="ok">Saved <strong>${escHtml(email)}</strong> for <strong>${escHtml(WAITLIST_LABELS[plan] || plan)}</strong>. All Pro features are unlocked free in Chrome right now while live card checkout finishes approval.</div>
+           <p><a class="btn" href="https://harsh-vavaiya.github.io/tickerline/#install" style="margin-right:10px">Install Free Beta</a><a class="btn btn-sec" href="https://harsh-vavaiya.github.io/tickerline/">Back to Website</a></p>`,
+          env.SUPPORT_EMAIL,
+        ),
+      );
+    }
+
+    if (url.pathname === '/waitlist/export' && request.method === 'GET') {
+      if (!env.BILLING_KV) return json({ error: 'Server misconfigured' }, 500);
+      const adminSecret = String(env.ADMIN_KEY || env.DODO_API_KEY || '').trim();
+      const auth = String(request.headers.get('authorization') || '');
+      const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+      if (
+        !adminSecret ||
+        adminSecret.length < 20 ||
+        !constantTimeEqualBytes(textEncoder.encode(token), textEncoder.encode(adminSecret))
+      ) {
+        return json({ error: 'Unauthorized' }, 401);
+      }
+      const rows = [];
+      if (typeof env.BILLING_KV.list === 'function') {
+        let cursor;
+        do {
+          const page = await env.BILLING_KV.list({ prefix: 'waitlist:', cursor });
+          for (const k of page.keys || []) {
+            const val = await kvGetJson(env.BILLING_KV, k.name);
+            if (val) rows.push(val);
+          }
+          cursor = page.list_complete ? undefined : page.cursor;
+        } while (cursor);
+      }
+      rows.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      return json({ count: rows.length, entries: rows });
     }
 
     return json({ error: 'Not found' }, 404);

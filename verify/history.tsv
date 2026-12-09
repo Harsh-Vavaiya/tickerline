@@ -58,3 +58,7 @@ ts	id	event	commit	hash	note	result
 2026-12-08T12:10:55Z	suite-contracts	run	784d11b	5677e03008333d6f	exit 0, 2.4 s	holds
 2026-12-08T12:10:58Z	entitlement-model	sync	784d11b	0702563f98a08a7c	Added stable plan slug routing (pro_monthly/pro_annual/pro_lifetime/team) and HTML 502 error page on /buy	holds
 2026-12-08T12:10:58Z	suite-contracts	sync	784d11b	5677e03008333d6f	Verified updated tests/billing.test.js slug routing across 131/131 tests	holds
+2026-12-09T05:39:58Z	entitlement-model	run	eb8c328	f4162ea26c215bff	exit 0, 0.2 s	holds
+2026-12-09T05:39:59Z	suite-contracts	run	eb8c328	5677e03008333d6f	exit 0, 2.8 s	holds
+2026-12-09T05:40:02Z	entitlement-model	sync	eb8c328	f4162ea26c215bff	Added WAITLIST_MODE, /waitlist signup & /waitlist/export endpoints with rate limiting; 64 states pass	holds
+2026-12-09T05:40:02Z	suite-contracts	sync	eb8c328	5677e03008333d6f	Verified WAITLIST_MODE and /waitlist tests across all 132 Vitest tests	holds
