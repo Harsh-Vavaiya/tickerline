@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tickerline vs. OBS Virtual Camera for Google Meet</title>
+<meta name="description" content="Compare Tickerline and OBS Virtual Camera for adding a name, role, and QR lower third on Google Meet—including background blur, self-view mirroring, and setup time." />
+<meta name="robots" content="index, follow" />
+<meta name="theme-color" content="#0B0B0D" />
+<link rel="canonical" href="https://harsh-vavaiya.github.io/tickerline/vs-obs-virtual-camera.html" />
+<link rel="icon" type="image/png" href="icon-128.png" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Tickerline" />
+<meta property="og:title" content="Tickerline vs. OBS Virtual Camera for Google Meet" />
+<meta property="og:description" content="Why browser lower-thirds stay crisp over Meet background blur (< 1 ms/frame) without installing a virtual camera app." />
+<meta property="og:url" content="https://harsh-vavaiya.github.io/tickerline/vs-obs-virtual-camera.html" />
+<meta property="og:image" content="https://harsh-vavaiya.github.io/tickerline/og-preview.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Tickerline vs. OBS Virtual Camera for Google Meet" />
+<meta name="twitter:description" content="Compare Tickerline vs OBS Virtual Camera on Google Meet: background blur, mirrored preview, CPU overhead, and setup." />
+<meta name="twitter:image" content="https://harsh-vavaiya.github.io/tickerline/og-preview.png" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Why does text from OBS Virtual Camera get blurred in Google Meet?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Google Meet receives a virtual camera feed just like a physical webcam via getUserMedia, then applies Meet's background blur on top of the entire frame—smearing any text or logo baked in before Meet."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "When should I use OBS Studio instead of Tickerline?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Use OBS Studio if you stream multi-camera scenes, record local screen layouts, run on Zoom or Microsoft Teams desktop apps, or need Safari/Firefox compatibility. Use Tickerline if you want fast, blur-proof name and QR bars directly inside Google Meet on Chrome or Edge."
+      }
+    }
+  ]
+}
+</script>
+<style>
+  :root { --ink:#0B0B0D; --ink-2:#15171B; --line:#24272C; --fg:#ECEEF0; --muted:#9AA0A6; --accent:#0A84FF; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--ink); color:var(--fg);
+    font:16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:760px; margin:0 auto; padding:42px 22px 68px; }
+  .back { display:inline-flex; align-items:center; min-height:44px; margin-bottom:14px; font-size:14.5px; text-decoration:none; color:var(--accent); }
+  h1 { font-size:clamp(28px, 5.4vw, 38px); line-height:1.15; letter-spacing:-0.025em; margin:0 0 12px; font-weight:650; }
+  h2 { font-size:20px; margin:38px 0 10px; letter-spacing:-0.015em; font-weight:650; }
+  p, li { color:#C9CDD2; }
+  p { margin:0 0 14px; }
+  p.lede { font-size:18px; }
+  ul { padding-left:20px; margin:0 0 14px; }
+  li { margin-bottom:8px; }
+  a { color:var(--accent); }
+  code { background:var(--ink-2); padding:1px 5px; border-radius:4px; font-size:13.5px; }
+  .cta { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0 26px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 18px; border-radius:9px; text-decoration:none; font-weight:600; font-size:15px; border:1px solid var(--line); color:var(--fg); background:var(--ink-2); }
+  .btn.primary { background:#0066CC; border-color:#0066CC; color:#fff; }
+  .table-wrap { overflow-x:auto; margin:16px 0 20px; }
+  table { width:100%; border-collapse:collapse; font-size:14.5px; }
+  th, td { text-align:left; padding:10px 12px; border:1px solid var(--line); vertical-align:top; }
+  th { background:var(--ink-2); color:var(--fg); font-weight:600; min-width:120px; }
+  td { color:#C9CDD2; }
+  footer { border-top:1px solid var(--line); margin-top:52px; padding-top:20px; color:var(--muted); font-size:14px; }
+  footer .links { display:flex; flex-wrap:wrap; gap:2px 18px; }
+  footer a { display:inline-flex; align-items:center; min-height:44px; min-width:44px; text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="index.html">&larr; Tickerline Home</a>
+
+  <h1>Tickerline vs. OBS Virtual Camera for Google Meet</h1>
+  <p class="lede">
+    Using OBS Studio just to put your name and title on Google Meet calls works until Meet blurs your room—and your overlay—or flips your preview backwards. Here is how both tools compare.
+  </p>
+
+  <div class="cta">
+    <a class="btn primary" href="https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha">Add Tickerline to Chrome (Free)</a>
+    <a class="btn" href="index.html#waitlist">Join Pro Waitlist</a>
+  </div>
+
+  <h2>Side-by-side comparison</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Tickerline</th>
+          <th>OBS Virtual Camera</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Meet background blur</td>
+          <td>Draws <em>after</em> Meet blur on outgoing WebRTC tracks; text stays sharp</td>
+          <td>Drawn before Meet receives video; blurred along with your room if Meet blur is on</td>
+        </tr>
+        <tr>
+          <td>Self-view orientation</td>
+          <td>Paints an un-mirrored local overlay so your preview matches what callers see</td>
+          <td>Mirrored by Meet self-view; text reads backwards to you</td>
+        </tr>
+        <tr>
+          <td>Setup &amp; footprint</td>
+          <td>Chrome/Edge extension; ready in 30 seconds inside Google Meet</td>
+          <td>Desktop install, scene configuration, and virtual camera permissions</td>
+        </tr>
+        <tr>
+          <td>Frame cost</td>
+          <td>Under 1 ms per frame (no ML model)</td>
+          <td>Separate compositor process and video pipeline</td>
+        </tr>
+        <tr>
+          <td>Built-in QR code &amp; ticker</td>
+          <td>15 looks, scrolling/rotating ticker, and crop-safe booking QR badge</td>
+          <td>Requires custom browser sources or image overlays built by hand</td>
+        </tr>
+        <tr>
+          <td>Multi-app / multi-cam</td>
+          <td>Google Meet on Chrome &amp; Microsoft Edge only</td>
+          <td>Works across Zoom, Teams, Twitch, YouTube, Firefox, and multi-camera scenes</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Why overlays smear in Google Meet</h2>
+  <p>
+    Virtual cameras and typical overlay extensions attach before Google Meet applies its own visual effects pipeline. When background blur runs downstream of <code>getUserMedia</code>, Meet treats your lower-third graphic as background pixels and softens it right alongside your office wall.
+  </p>
+  <p>
+    Tickerline takes a different route: it hooks the outgoing camera track handed to <code>RTCPeerConnection</code> (after Meet finishes blurring your background) and draws crisp text, logos, and QR codes cleanly onto the outgoing frame under 1 ms.
+  </p>
+
+  <h2>Which one should you choose?</h2>
+  <ul>
+    <li><strong>Pick OBS Studio</strong> if you run Zoom or Microsoft Teams desktop apps, switch between HDMI capture cards, screen-share in complex picture-in-picture scenes, or live-stream to YouTube and Twitch.</li>
+    <li><strong>Pick Tickerline</strong> if you want your name, role, website, or scannable booking QR code crisp over Google Meet background blur in Chrome or Edge without keeping extra desktop software open.</li>
+  </ul>
+
+  <h2>Try Tickerline free in Chrome or Edge</h2>
+  <p>
+    The blur-proof strip, two independent bars, and 4 classic looks are free forever. During Early Access Beta, Liquid Glass, all 15 looks, custom logos, QR badges, and Brand Kits are unlocked free to try too.
+  </p>
+  <div class="cta">
+    <a class="btn primary" href="https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha">Add to Chrome (Free)</a>
+    <a class="btn" href="google-meet-lower-third-qr.html">Read Name &amp; QR Setup Guide</a>
+  </div>
+
+  <footer>
+    <div class="links">
+      <a href="index.html">Home</a>
+      <a href="google-meet-lower-third-qr.html">Name &amp; QR Guide</a>
+      <a href="terms.html">Terms &amp; Pricing</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/Harsh-Vavaiya/tickerline">Source</a>
+    </div>
+    <p style="margin-top:8px">Not affiliated with Google. Google Meet is a trademark of Google LLC.</p>
+  </footer>
+</div>
+</body>
+</html>
