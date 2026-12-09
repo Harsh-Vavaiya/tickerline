@@ -1,6 +1,6 @@
 {
   "name": "tickerline",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "private": true,
   "description": "Chrome extension: news-style strip for Google Meet",
   "type": "module",
