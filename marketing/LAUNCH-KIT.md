@@ -6,12 +6,12 @@ Grounded in [.agents/product-marketing.md](../.agents/product-marketing.md), [do
 
 ## 1. Status & Pre-Launch Order
 
-- **Live Landing Page & Waitlist:** `https://harsh-vavaiya.github.io/tickerline/` (now includes `og:image`, Twitter Card, `canonical`, `robots.txt`, `sitemap.xml`, `SoftwareApplication` + `FAQPage` JSON-LD, and inline `#wlForm`)
+- **Live Landing Page & Waitlist:** `https://harsh-vavaiya.github.io/tickerline/` (includes `og:image`, Twitter Card, `canonical`, `robots.txt`, `sitemap.xml`, `SoftwareApplication` + `FAQPage` JSON-LD, 1-click Chrome Web Store link, and inline `#wlForm`)
+- **Live Chrome Web Store Listing:** `https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha` (currently live at `v1.0.17`, updating to `v1.0.19`)
 - **Live Billing/Waitlist API:** `https://tickerline-billing.tickerline.workers.dev/` (`WAITLIST_MODE = "true"`, `GET /waitlist/export` authenticated with `Bearer <DODO_API_KEY>`)
 - **Recommended launch sequence:**
-  1. Submit Chrome Web Store listing as **Free** using [store/UPLOAD.md](../store/UPLOAD.md) and [store/LISTING.md](../store/LISTING.md) (`store/1-result.png`–`5-context.png`, `store/promo-small-440x280.png`, `store/icon-store-128.png`).
-  2. Replace the `#install` Developer-mode zip steps in [docs/index.html](../docs/index.html) with the 1-click Chrome Web Store link once approved (usually 1–3 days).
-  3. Launch Week: ship Product Hunt, Show HN, Reddit, X, LinkedIn, YouTube/Shorts, and directory submissions while collecting Founders Pro Waitlist signups (`PRO_ENFORCED = false` gives early users Pro looks & QR badges free right now).
+  1. Finish submitting the `v1.0.19` Chrome Web Store update (`iljpgfihcofepmkegecejpolpmknoiha`).
+  2. Post immediately across X, LinkedIn, Show HN, Reddit, Product Hunt, YouTube/Shorts, and directories — visitors install in 1 click directly from Chrome Web Store and can reserve Pro / Lifetime waitlist seats on the landing page (`PRO_ENFORCED = false` unlocks Pro looks free in Early Access).
 
 ---
 

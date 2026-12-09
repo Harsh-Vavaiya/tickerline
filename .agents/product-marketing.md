@@ -13,7 +13,7 @@
 - **What it does:** Tickerline is a Chromium browser extension (`extension/`) that draws a customizable broadcast-style lower-third/upper-third overlay directly onto your outgoing Google Meet camera stream (`RTCPeerConnection` after Meet's background blur) and renders an un-mirrored mirror on your own local tile so what you see matches what everyone else sees. Users can display two independent movable/resizable bars (scrolling ticker, static text, or rotating lines), their logo, and a scannable QR code badge across 15 presets including Liquid Glass. Includes a browser comparison benchmark (`lab/`).
 - **Product category:** Google Meet camera overlay / Virtual lower-thirds Chrome Extension (`Communication` in Chrome Web Store).
 - **Product type:** Chrome/Edge Extension + Cloudflare Workers licensing/waitlist backend (`https://tickerline-billing.tickerline.workers.dev/`).
-- **Website & Repo:** [harsh-vavaiya.github.io/tickerline](https://harsh-vavaiya.github.io/tickerline/) · [GitHub](https://github.com/Harsh-Vavaiya/tickerline)
+- **Website & Store:** [harsh-vavaiya.github.io/tickerline](https://harsh-vavaiya.github.io/tickerline/) · [Chrome Web Store (`iljpgfihcofepmkegecejpolpmknoiha`)](https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha) · [GitHub](https://github.com/Harsh-Vavaiya/tickerline)
 - **Business model & current status:**
   - **Free tier ($0):** Blur-proof camera strip, text bars, and 4 classic looks (`PRO_ENFORCED` currently off during Early Access Beta so Pro features are unlocked free today while live card billing completes Dodo Payments KYC review).
   - **Waitlist live (`WAITLIST_MODE = "true"`):** Users can join the Founders Pro Waitlist inline on the site or at `https://tickerline-billing.tickerline.workers.dev/`.
@@ -58,7 +58,7 @@
 - **Top objections (from codebase limits & buyer expectations):**
   1. *"Does it work on Zoom/Teams or Safari/Firefox?"* -> **No:** Chrome and Edge only (relies on Insertable Streams) and Google Meet only for now (`docs/index.html` Known limits).
   2. *"Will Chrome extension permissions read my meetings or video?"* -> **No:** Runs only on `meet.google.com`, transmits zero video frames or strip settings; Free tier makes zero network requests.
-  3. *"Can I install via Chrome Web Store instead of Developer Mode?"* -> Chrome Web Store launch planned; zip install via GitHub Releases works immediately today.
+  3. *"Can I install directly from the Chrome Web Store?"* -> **Yes:** Live at `https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha` (with GitHub zip available too).
 - **Anti-personas:** Users primarily hosting on Zoom desktop app, Safari/Firefox, or mobile Meet apps.
 
 ## 8. Switching Dynamics (JTBD Four Forces)
