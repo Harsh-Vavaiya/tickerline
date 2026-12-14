@@ -77,10 +77,10 @@
         },
         {
           "@type": "Question",
-          "name": "What is unlocked during Early Access Beta?",
+          "name": "What is included in Free vs. Pro & Team?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "All 15 looks including Liquid Glass, custom logos, QR badges, saved profiles, and Brand Kits are unlocked free while live card checkout completes verification."
+            "text": "Free includes the blur-proof strip, two independent text bars, and 4 classic looks forever with zero network requests. Pro ($6/mo, $39/yr, or $49 lifetime for 1 seat) and Team ($39/mo for 10 seats) unlock Liquid Glass, all 15 looks, custom logos, QR badges in 10 placements, saved profiles, and Brand Kits with a 14-day refund policy."
           }
         },
         {
@@ -178,10 +178,10 @@
 
   <div class="cta">
     <a class="btn primary" href="https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha">Add to Chrome (Free)</a>
-    <a class="btn" href="#waitlist">Join Pro Waitlist</a>
-    <a class="btn" href="#pricing">See Pricing</a>
+    <a class="btn" href="#pricing">Get Pro</a>
+    <a class="btn" href="#faq">See FAQ</a>
   </div>
-  <p class="muted" style="font-size:14px">Runs locally in Chrome &amp; Edge (&lt; 1 ms/frame). All 15 looks &amp; QR badges free during Early Access.</p>
+  <p class="muted" style="font-size:14px">Runs locally in Chrome &amp; Edge (&lt; 1 ms/frame). Core strip free forever · 14-day refund policy on Pro &amp; Team.</p>
 </header>
 
 <div class="shot">
@@ -256,64 +256,14 @@
   <div class="card"><b>Privacy built in</b><span>Runs strictly on meet.google.com. Video frames and strip settings never leave Chrome.</span></div>
 </div>
 
-<h2 id="pricing">Pricing &amp; Founding Pro Waitlist</h2>
-<div class="notice"><strong>Early Access Beta:</strong> Pro looks, custom logos, and QR badges are unlocked free today while Dodo Payments finishes live merchant approval. Join the waitlist below for launch-day Pro &amp; Founding Lifetime ($49) access.</div>
+<h2 id="pricing">Pricing</h2>
 <div class="grid">
   <div class="card"><b>Free: $0</b><span>Blur-proof camera strip, two text bars, and 4 classic looks forever.</span><a class="btn" href="https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha">Add to Chrome</a></div>
-  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_annual">Reserve Pro Annual ($39/yr)</a><a class="btn" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_monthly" style="margin-top:8px">Pro Monthly ($6/mo)</a></div>
-  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_lifetime">Reserve Lifetime ($49 once)</a></div>
-  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import for agencies and sales teams.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Reserve Team ($39/mo)</a></div>
+  <div class="card"><b>Pro: $6/mo or $39/yr</b><span>Liquid Glass, all 15 looks, logo, QR badge (10 modes), profiles &amp; Brand Kits.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_annual">Get Pro Annual ($39/yr)</a><a class="btn" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_monthly" style="margin-top:8px">Pro Monthly ($6/mo)</a></div>
+  <div class="card"><b>Pro Lifetime: $49 once</b><span>All Pro features for 1 seat with a single one-time payment.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=pro_lifetime">Buy Lifetime ($49 once)</a></div>
+  <div class="card"><b>Team: $39/mo</b><span>Up to 10 seats with shared Brand Kit export/import for agencies and sales teams.</span><a class="btn primary" href="https://tickerline-billing.tickerline.workers.dev/buy?plan=team">Get Team ($39/mo)</a></div>
 </div>
-
-<div class="waitlist-box" id="waitlist">
-  <b>Join the Founding Pro Waitlist</b>
-  <span class="muted" style="display:block;font-size:14px;margin-top:4px">Get emailed first when live checkout opens (plus priority Pro Lifetime $49 availability).</span>
-  <form id="wlForm" method="post" action="https://tickerline-billing.tickerline.workers.dev/waitlist">
-    <div class="waitlist-row">
-      <input type="email" id="wlEmail" name="email" placeholder="you@company.com" aria-label="Email address for Pro waitlist" required />
-      <select id="wlPlan" name="plan" aria-label="Preferred plan">
-        <option value="pro_annual">Pro Annual ($39/yr)</option>
-        <option value="pro_monthly">Pro Monthly ($6/mo)</option>
-        <option value="pro_lifetime">Pro Lifetime ($49 once)</option>
-        <option value="team">Team · 10 seats ($39/mo)</option>
-      </select>
-      <button type="submit" id="wlBtn" class="btn primary">Reserve Waitlist Spot</button>
-    </div>
-    <div id="wlStatus" class="wl-status muted" role="status" aria-live="polite">No spam: one launch email when live checkout opens.</div>
-  </form>
-</div>
-<script>
-(function(){
-  var f=document.getElementById('wlForm'),e=document.getElementById('wlEmail'),p=document.getElementById('wlPlan'),b=document.getElementById('wlBtn'),s=document.getElementById('wlStatus');
-  if(!f)return;
-  f.addEventListener('submit',async function(ev){
-    ev.preventDefault();
-    b.disabled=true; b.textContent='Saving...'; s.textContent='';
-    try{
-      var r=await fetch('https://tickerline-billing.tickerline.workers.dev/waitlist',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','Accept':'application/json'},
-        body:JSON.stringify({email:e.value,plan:p.value,source:'website'})
-      });
-      var d=await r.json().catch(function(){return{};});
-      if(r.ok&&d.ok){
-        s.style.color='#86efac';
-        s.textContent=d.alreadyJoined?'You are already on the waitlist ('+d.email+').':'Added '+d.email+' to the Founders Waitlist!';
-        e.value='';
-      }else{
-        s.style.color='#fca5a5';
-        s.textContent=d.error||'Could not save right now. Try again.';
-      }
-    }catch(err){
-      s.style.color='#fca5a5';
-      s.textContent='Network error. Use the direct Reserve buttons above.';
-    }finally{
-      b.disabled=false; b.textContent='Reserve Waitlist Spot';
-    }
-  });
-})();
-</script>
-<p class="muted" style="font-size:14px;margin-top:12px">Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy. <a href="https://tickerline-billing.tickerline.workers.dev/claim">Retrieve License Key</a> · <a href="terms.html">Terms &amp; Pricing</a>.</p>
+<p class="muted" style="font-size:14px;margin-top:12px">Secure card checkout via Dodo Payments. Pro &amp; Team plans verify device seats online once on activation (with a 7-day offline lease) for instant cancellation/refund sync. 14-day refund policy.<br /><a href="https://tickerline-billing.tickerline.workers.dev/claim" style="white-space:nowrap">Retrieve License Key</a> · <a href="terms.html" style="white-space:nowrap">Terms &amp; Pricing</a>.</p>
 
 <h2 id="install">Install in 1 click</h2>
 <p>
@@ -339,8 +289,8 @@
   <p>No. Video frames, strip settings, logos, and QR URLs stay inside Chrome on your machine. Free mode makes zero network requests; paid Pro or Team keys only contact billing once on activation and during weekly offline lease refresh.</p>
 </details>
 <details>
-  <summary>What is unlocked during Early Access Beta?</summary>
-  <p>All 15 looks including Liquid Glass, custom logos, QR badges, saved profiles, and Brand Kits are unlocked free while live card checkout completes verification.</p>
+  <summary>What is included in Free vs. Pro &amp; Team?</summary>
+  <p>Free includes the blur-proof strip, two independent text bars, and 4 classic looks forever with zero network requests. Pro ($6/mo, $39/yr, or $49 lifetime for 1 seat) and Team ($39/mo for 10 seats) unlock Liquid Glass, all 15 looks, custom logos, QR badges in 10 placements, saved profiles, and Brand Kits with a 14-day refund policy.</p>
 </details>
 <details>
   <summary>Does Tickerline work in Zoom, Teams, Safari, or Firefox?</summary>

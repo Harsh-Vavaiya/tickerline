@@ -12,8 +12,8 @@
 (function (root) {
   'use strict';
 
-  const PRO_ENFORCED = false;
-  const CHECKOUT_URL = '';
+  const PRO_ENFORCED = true;
+  const CHECKOUT_URL = 'https://tickerline-billing.tickerline.workers.dev/';
   const VERIFY_URL = 'https://tickerline-billing.tickerline.workers.dev';
   const PUBLIC_KEY_SPKI_B64 = 'MCowBQYDK2VwAyEAP2e7B5meeBs9afg2gdzVCZ2mOccBf3AnJdnH6Xbj2y0=';
   const STORAGE_KEY = 'meetStripLicense';

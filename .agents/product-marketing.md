@@ -15,9 +15,9 @@
 - **Product type:** Chrome/Edge Extension + Cloudflare Workers licensing/waitlist backend (`https://tickerline-billing.tickerline.workers.dev/`).
 - **Website & Store:** [harsh-vavaiya.github.io/tickerline](https://harsh-vavaiya.github.io/tickerline/) · [Chrome Web Store (`iljpgfihcofepmkegecejpolpmknoiha`)](https://chromewebstore.google.com/detail/iljpgfihcofepmkegecejpolpmknoiha) · [GitHub](https://github.com/Harsh-Vavaiya/tickerline)
 - **Business model & current status:**
-  - **Free tier ($0):** Blur-proof camera strip, text bars, and 4 classic looks (`PRO_ENFORCED` currently off during Early Access Beta so Pro features are unlocked free today while live card billing completes Dodo Payments KYC review).
-  - **Waitlist live (`WAITLIST_MODE = "true"`):** Users can join the Founders Pro Waitlist inline on the site or at `https://tickerline-billing.tickerline.workers.dev/`.
-  - **Planned paid tiers:** Pro Monthly (`$6/mo`), Pro Annual (`$39/yr`), Pro Lifetime (`$49 once`, 1 seat), Team (`$39/mo`, up to 10 seats with Brand Kit export/import). Online activation once + 7-day offline device lease; 14-day refund policy.
+  - **Live Dodo Payments Checkout (`WAITLIST_MODE = "false"`, `DODO_ENV = "live"`):** Active card checkout via `https://tickerline-billing.tickerline.workers.dev/`.
+  - **Free tier ($0):** Blur-proof camera strip, text bars, and 4 classic looks (`PRO_ENFORCED = true` enforces Free vs Pro/Team gating).
+  - **Paid tiers (live):** Pro Monthly (`$6/mo`), Pro Annual (`$39/yr`), Pro Lifetime (`$49 once`, 1 seat), Team (`$39/mo`, up to 10 seats with Brand Kit export/import). Online activation once + 7-day offline device lease; 14-day refund policy.
 
 ## 2. Target Audience
 - **Primary users / ICPs:**

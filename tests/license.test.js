@@ -53,12 +53,18 @@ describe('MeetStripLicense (offline Ed25519)', () => {
     expect((await L.verifyToken('bad-token', Date.now(), pubB64)).reason).toBe('format');
   });
 
-  it('keeps beta unlocked while PRO_ENFORCED is false', () => {
-    expect(L.PRO_ENFORCED).toBe(false);
-    expect(L.isProActive({ valid: false })).toBe(true);
-    expect(L.tierFor(null)).toBe('team');
-    expect(L.canUse('qr', null)).toBe(true);
-    expect(L.canUseTemplate('liquid', null)).toBe(true);
+  it('enforces Pro gating by default when PRO_ENFORCED is true and unlocks only with explicit enforce=false', () => {
+    expect(L.PRO_ENFORCED).toBe(true);
+    expect(L.CHECKOUT_URL).toBe('https://tickerline-billing.tickerline.workers.dev/');
+    expect(L.isProActive({ valid: false })).toBe(false);
+    expect(L.tierFor(null)).toBe('free');
+    expect(L.canUse('qr', null)).toBe(false);
+    expect(L.canUseTemplate('liquid', null)).toBe(false);
+
+    expect(L.isProActive({ valid: false }, false)).toBe(true);
+    expect(L.tierFor(null, false)).toBe('team');
+    expect(L.canUse('qr', null, false)).toBe(true);
+    expect(L.canUseTemplate('liquid', null, false)).toBe(true);
   });
 
   it('maps Free template ids to real templates in config.js', () => {
