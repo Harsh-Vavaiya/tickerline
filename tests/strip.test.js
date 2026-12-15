@@ -431,4 +431,18 @@ describe('MeetStrip.draw', () => {
       globalThis.OffscreenCanvas = origOffscreen;
     }
   });
+
+  it('draws a subtle Tickerline watermark only when watermark=true and bars are active', () => {
+    const offCtx = makeCtx();
+    R.draw(offCtx, 1280, 720, R.normalize({ watermark: false }), null, 0);
+    expect(texts(offCtx).map((c) => c[1])).not.toContain('Tickerline');
+
+    const onCtx = makeCtx();
+    R.draw(onCtx, 1280, 720, R.normalize({ watermark: true }), null, 0);
+    expect(texts(onCtx).map((c) => c[1])).toContain('Tickerline');
+
+    const disabledBars = makeCtx();
+    R.draw(disabledBars, 1280, 720, R.normalize({ watermark: true, top: { enabled: false }, bottom: { enabled: false } }), null, 0);
+    expect(texts(disabledBars)).toHaveLength(0);
+  });
 });

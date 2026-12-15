@@ -291,8 +291,10 @@
   // Enforces tier boundaries on raw configs (storage tampering, expired keys, imported kits).
   function sanitizeForTier(cfg, result, enforce = PRO_ENFORCED) {
     if (!cfg || typeof cfg !== 'object') return cfg;
-    if (tierFor(result, enforce) !== 'free') return cfg;
-    const out = Object.assign({}, cfg, { qrUrl: '', logo: null });
+    if (tierFor(result, enforce) !== 'free') {
+      return cfg.watermark ? Object.assign({}, cfg, { watermark: false }) : cfg;
+    }
+    const out = Object.assign({}, cfg, { qrUrl: '', logo: null, watermark: true });
     if (out.top) out.top = sanitizeBarForFree(out.top);
     if (out.bottom) out.bottom = sanitizeBarForFree(out.bottom);
     return out;

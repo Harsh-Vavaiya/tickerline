@@ -116,9 +116,11 @@ describe('MeetStripLicense (offline Ed25519)', () => {
     const sanitized = L.sanitizeForTier(tampered, null, true);
     expect(sanitized.qrUrl).toBe('');
     expect(sanitized.logo).toBeNull();
+    expect(sanitized.watermark).toBe(true);
     expect(sanitized.top.fill).toBe('glass');
     expect(sanitized.bottom.fill).toBe('solid');
     expect(L.sanitizeForTier(tampered, proRes, true)).toBe(tampered);
+    expect(L.sanitizeForTier({ ...sanitized }, proRes, true).watermark).toBe(false);
   });
 
   it('verifies signed TL2 leases and resolves hybrid online/offline grace states safely', async () => {

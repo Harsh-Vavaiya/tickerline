@@ -95,6 +95,7 @@
     accent: '#0A84FF',
     opacity: 0.58,
     unmirror: true,
+    watermark: false,
     qrUrl: '',
     qrPos: 'bottom-right',
     top: DEFAULT_TOP,
@@ -174,6 +175,7 @@
       accent: isHex(c.accent) ? c.accent : DEFAULTS.accent,
       opacity: clamp(c.opacity ?? DEFAULTS.opacity, 0.1, 1),
       unmirror: c.unmirror !== undefined ? !!c.unmirror : DEFAULTS.unmirror,
+      watermark: c.watermark !== undefined ? !!c.watermark : DEFAULTS.watermark,
       qrUrl: typeof c.qrUrl === 'string' ? c.qrUrl.trim().slice(0, 150) : DEFAULTS.qrUrl,
       qrPos: pick(c.qrPos, QR_POSITIONS, DEFAULTS.qrPos),
       top: normalizeBar(c.top, DEFAULT_TOP, c.heightPct),
@@ -689,6 +691,62 @@
    * @param {number} nowMs clock for rotation and scrolling
    * @param {{guides?: boolean}} [opts]
    */
+  /** Compute a crop-safe, collision-free badge box for the subtle Free-tier mark. */
+  function watermarkBox(c, w, h, logo) {
+    if (!c || !c.enabled || !c.watermark || w < 120 || h < 80) return null;
+    const topVisible = barHasContent(c.top, logo, c.qrUrl, c.qrPos, true);
+    const botVisible = barHasContent(c.bottom, null, c.qrUrl, c.qrPos, false);
+    if (!topVisible && !botVisible) return null;
+
+    const bh = clamp(Math.round(h * 0.036), 14, 28);
+    const px = Math.max(8, Math.round(bh * 0.52));
+    const bw = Math.round(bh * 1.45 + px * 6.2);
+    const gap = Math.max(6, Math.round(h * 0.015));
+    const safeW = Math.min(w, h * SAFE_ASPECT);
+    const safeRight = (w + safeW) / 2 - gap;
+    const x = Math.max(gap, Math.round(safeRight - bw));
+
+    let y = h - bh - gap;
+    if (botVisible) {
+      const br = barRect(c.bottom, w, h);
+      if (br.y + br.h > h * 0.55) {
+        y = Math.max(gap, Math.round(br.y - bh - gap));
+      }
+    }
+    if (topVisible) {
+      const tr = barRect(c.top, w, h);
+      if (y < tr.y + tr.h && y + bh > tr.y) {
+        y = Math.min(h - bh - gap, Math.round(tr.y + tr.h + gap));
+      }
+    }
+    return { x, y, w: bw, h: bh, px };
+  }
+
+  function drawWatermarkBadge(ctx, box, accent) {
+    ctx.save();
+    roundRect(ctx, box.x, box.y, box.w, box.h, box.h / 2);
+    ctx.fillStyle = 'rgba(11, 11, 13, 0.52)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const dotR = Math.max(2, Math.round(box.h * 0.18));
+    const dotX = box.x + Math.round(box.h * 0.5);
+    const cy = box.y + box.h / 2;
+    ctx.beginPath();
+    ctx.arc(dotX, cy, dotR, 0, Math.PI * 2);
+    ctx.fillStyle = isHex(accent) ? accent : DEFAULTS.accent;
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.font = `600 ${box.px}px ${FONTS.text}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText('Tickerline', dotX + dotR + Math.max(4, Math.round(box.h * 0.24)), cy + 0.5);
+    ctx.restore();
+  }
+
   function draw(ctx, w, h, cfg, logo, nowMs, opts) {
     const c = cfg;
     if (!c || !c.enabled) {
@@ -698,6 +756,8 @@
     ctx.save();
     drawOneBar(ctx, c.top, c, w, h, nowMs, logo, 'bottom', c.qrUrl, c.qrPos);
     drawOneBar(ctx, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl, c.qrPos);
+    const wm = watermarkBox(c, w, h, logo);
+    if (wm) drawWatermarkBadge(ctx, wm, c.accent);
     ctx.restore();
     if (opts && opts.guides) drawGuides(ctx, w, h);
   }
@@ -744,6 +804,7 @@
     const slots = {
       top: { panel: {}, sprite: {} },
       bottom: { panel: {}, sprite: {} },
+      watermark: {},
     };
 
     function idForLogo(logo) {
@@ -883,6 +944,18 @@
         ctx.save();
         drawBarCached(ctx, slots.top, c.top, c, w, h, nowMs, logo, 'bottom', c.qrUrl, c.qrPos);
         drawBarCached(ctx, slots.bottom, c.bottom, c, w, h, nowMs, null, 'top', c.qrUrl, c.qrPos);
+        const wm = watermarkBox(c, w, h, logo);
+        if (wm) {
+          const wmKey = `${wm.w}|${wm.h}|${c.accent}`;
+          const surface = ensureSurface(slots.watermark, wm.w, wm.h);
+          if (surface.key !== wmKey) {
+            surface.ctx.setTransform(1, 0, 0, 1, 0, 0);
+            surface.ctx.clearRect(0, 0, wm.w, wm.h);
+            drawWatermarkBadge(surface.ctx, { x: 0, y: 0, w: wm.w, h: wm.h, px: wm.px }, c.accent);
+            surface.key = wmKey;
+          }
+          ctx.drawImage(surface.canvas, wm.x, wm.y);
+        }
         ctx.restore();
         if (opts && opts.guides) drawGuides(ctx, w, h);
       },
@@ -891,6 +964,7 @@
         slots.top.sprite.key = '';
         slots.bottom.panel.key = '';
         slots.bottom.sprite.key = '';
+        slots.watermark.key = '';
       },
     };
   }
