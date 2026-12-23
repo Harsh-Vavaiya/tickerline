@@ -559,6 +559,7 @@ export function createHandler(deps = {}) {
           'Tickerline Pro & Team',
           `<h1>Upgrade Tickerline</h1>
            <p class="muted">License key delivered after Dodo checkout and verified in Chrome (7-day offline lease per device). 14-day refund policy.</p>
+           <div class="ok" style="margin-top:14px"><strong>Founding 50% Off (first 50 buyers):</strong> Enter code <code>FOUNDER50</code> at checkout for <strong>$19.50/yr Pro Annual</strong> or <strong>$24.50 Pro Lifetime</strong>.</div>
            ${statusBanner}
            ${profileScript}
            <div class="grid">${cards}</div>
@@ -574,6 +575,7 @@ export function createHandler(deps = {}) {
     if ((request.method === 'POST' || request.method === 'GET') && url.pathname === '/buy') {
       let productId = url.searchParams.get('product_id') || '';
       let planSlug = url.searchParams.get('plan') || '';
+      let rawDiscount = url.searchParams.get('discount') || url.searchParams.get('code') || '';
       let rawProfile = null;
       let isJsonReq = (request.headers.get('accept') || '').includes('application/json');
       if (request.method === 'POST') {
@@ -583,11 +585,15 @@ export function createHandler(deps = {}) {
           const body = await request.json().catch(() => null);
           productId = body && body.product_id ? String(body.product_id) : '';
           planSlug = body && body.plan ? String(body.plan) : planSlug;
+          if (body && (body.discount_code || body.discount)) rawDiscount = String(body.discount_code || body.discount);
           if (body && (body.customer || body.billing_address)) rawProfile = body;
         } else {
           const form = await request.formData().catch(() => null);
           productId = form ? String(form.get('product_id') || '') : '';
           planSlug = form ? String(form.get('plan') || planSlug) : planSlug;
+          if (form && (form.get('discount') || form.get('discount_code'))) {
+            rawDiscount = String(form.get('discount') || form.get('discount_code'));
+          }
           const prefillStr = form ? form.get('prefill') : '';
           if (typeof prefillStr === 'string' && prefillStr) {
             try {
@@ -607,12 +613,15 @@ export function createHandler(deps = {}) {
       }
       if (!env.DODO_API_KEY) return json({ error: 'DODO_API_KEY not configured' }, 503);
 
+      const discountCandidate = cleanStr(rawDiscount, 32).toUpperCase();
+      const discountCode = /^[A-Z0-9_-]{3,32}$/.test(discountCandidate) ? discountCandidate : '';
       const profile = sanitizeProfile(rawProfile) || decodeProfileCookie(readCookie(request.headers, PREFILL_COOKIE));
       const baseCheckout = {
         product_cart: [{ product_id: plan.productId, quantity: 1 }],
         return_url: `${url.origin}/claim`,
       };
       const checkoutBody = { ...baseCheckout };
+      if (discountCode) checkoutBody.discount_code = discountCode;
       if (profile && profile.customer) checkoutBody.customer = profile.customer;
       if (profile && profile.billing_address) checkoutBody.billing_address = profile.billing_address;
 
@@ -624,7 +633,7 @@ export function createHandler(deps = {}) {
         },
         body: JSON.stringify(checkoutBody),
       });
-      if (!res.ok && (res.status === 400 || res.status === 422) && (checkoutBody.customer || checkoutBody.billing_address)) {
+      if (!res.ok && (res.status === 400 || res.status === 422) && (checkoutBody.customer || checkoutBody.billing_address || checkoutBody.discount_code)) {
         res = await fetchImpl(`${dodoBaseUrl(env)}/checkouts`, {
           method: 'POST',
           headers: {

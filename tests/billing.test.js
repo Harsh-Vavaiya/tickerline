@@ -856,4 +856,30 @@ describe('billing worker (Dodo Payments + Ed25519)', () => {
     expect(expJson.count).toBeGreaterThanOrEqual(1);
     expect(expJson.entries.some((r) => r.email === 'founder@acme.io')).toBe(true);
   });
+
+  it('forwards valid discount codes on /buy and falls back cleanly when Dodo rejects an expired code', async () => {
+    const sent = [];
+    let attempt = 0;
+    const handle = createHandler({
+      nowMs: () => nowMs,
+      fetchImpl: async (_url, init) => {
+        attempt += 1;
+        sent.push(JSON.parse(init.body));
+        if (attempt === 2) {
+          return new Response(JSON.stringify({ message: 'discount usage limit exceeded' }), { status: 422 });
+        }
+        return new Response(JSON.stringify({ checkout_url: 'https://checkout.dodopayments.com/sess_disc' }), { status: 200 });
+      },
+    });
+    const env = makeEnv();
+
+    const ok = await handle(new Request('https://pay.test/buy?plan=pro_annual&discount=founder50', { method: 'GET' }), env);
+    expect(ok.status).toBe(303);
+    expect(sent[0].discount_code).toBe('FOUNDER50');
+
+    const fallback = await handle(new Request('https://pay.test/buy?plan=pro_annual&discount=FOUNDER50', { method: 'GET' }), env);
+    expect(fallback.status).toBe(303);
+    expect(sent[1].discount_code).toBe('FOUNDER50');
+    expect(sent[2].discount_code).toBeUndefined();
+  });
 });
